@@ -16,8 +16,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    name: Cek GitHub Pages
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" --silent 2>/dev/null; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=GitHub Pages belum aktif::Aktifkan di Settings → Pages → Source: GitHub Actions, lalu jalankan ulang workflow ini (Run workflow)."
+          fi
+
   deploy:
     name: GitHub Pages
+    needs: check
+    if: needs.check.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
