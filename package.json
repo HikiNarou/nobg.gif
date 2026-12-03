@@ -1,0 +1,35 @@
+{
+  "name": "nobg.gif",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hapus latar GIF animasi di browser dengan tepi halus tanpa halo; ekspor ke GIF, WebP, WebM, dan MP4.",
+  "homepage": "https://hikinarou.github.io/nobg.gif/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HikiNarou/nobg.gif.git"
+  },
+  "bugs": {
+    "url": "https://github.com/HikiNarou/nobg.gif/issues"
+  },
+  "keywords": [
+    "gif",
+    "background-removal",
+    "transparent",
+    "alpha-matting",
+    "webp",
+    "webm",
+    "webcodecs",
+    "browser"
+  ],
+  "scripts": {
+    "build": "python3 build.py",
+    "test": "bash test/run_all.sh",
+    "test:unit": "node test/t_gif.js && node test/t_matte.js && node test/t_plate.js",
+    "docs": "python3 scripts/docs_assets.py"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "5.3.0",
+    "@fontsource/space-grotesk": "5.3.0",
+    "mediabunny": "1.66.0"
+  }
+}
