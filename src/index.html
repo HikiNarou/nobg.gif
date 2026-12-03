@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nobg.gif</title>
+<meta name="description" content="Hapus latar GIF animasi langsung di browser: tepi halus tanpa halo, durasi dan loop tetap utuh. Ekspor ke GIF, WebP, WebM, atau MP4.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE  work tool: precise and calm, the checkerboard does the talking
+   IDEA   a film cutter's light table: a lit comparison window with the frame strip running under it
+   PICTURE the live before/after view of the GIF split by a draggable pink cut line, and a strip of frames sized by duration
+   COLOUR ice #dff1f7 ground, ink #06222e, hot pink #ff2e7e for the cut line and main action; night #06222e
+   TYPE   Space Grotesk 500 headings + Inter text
+   LAYOUT laptop: slim title row, sticky viewer left with the controls column right, export band across; phone: title, viewer, controls, export */
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#e2f1f6);--mute:light-dark(#3d5c68,#97b6c2);--surf:light-dark(#ffffff,#0b3040);--surf2:light-dark(#ecf7fb,#0f394a);--line:light-dark(#c0dce7,#21526a);--acc:#ff2e7e;--acc-ink:light-dark(#c4145a,#ff6fa3);--c1:light-dark(#ffffff,#22343c);--c2:light-dark(#dbe4e8,#2c414a);--keep:#2f7bff}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:500;letter-spacing:-.02em;margin:0}
+h1{font-size:clamp(30px,4vw,42px);line-height:1.05;text-wrap:balance}
+h2{font-size:19px;line-height:1.2}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:1320px;margin:0 auto;padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px 32px;padding-top:24px;padding-bottom:14px}
+.lede{margin:8px 0 0;max-width:62ch;color:var(--mute)}
+.upl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.upl small{color:var(--mute);font-size:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surf);font-weight:500;font-size:15px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn:focus-visible,.ib:focus-visible,.seg input:focus-visible+span,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.pri:hover{background:#e8186a;border-color:#e8186a}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.ib{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surf);cursor:pointer;flex:none}
+.ib svg{width:20px;height:20px;fill:currentColor}
+.work{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(300px,1fr);gap:20px;padding-bottom:28px;align-items:start}
+.viewer{position:sticky;top:12px}
+.fileinfo{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;font-size:14px}
+.fileinfo span{background:var(--surf);border:1px solid var(--line);border-radius:99px;padding:3px 11px;white-space:nowrap}
+.fileinfo b{font-weight:600}
+.stage{position:relative;height:clamp(300px,60vh,620px);border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--surf);touch-action:pan-y;user-select:none;-webkit-user-select:none;outline:none}
+.stage.tool{touch-action:none;cursor:crosshair}
+.stage.panning{cursor:grab}
+.stage:focus-visible{box-shadow:0 0 0 3px var(--acc)}
+.pane{position:absolute;inset:0;overflow:hidden}
+.stage[data-bg=checker] .pane{background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/18px 18px}
+.stage[data-bg=white] .pane{background:#fff}
+.stage[data-bg=black] .pane{background:#000}
+.stage[data-bg=color] .pane{background:var(--pv,#ff2e7e)}
+.pane canvas{position:absolute;image-rendering:auto}
+.stage.pix canvas{image-rendering:pixelated}
+#cvO{opacity:.9}
+.stage[data-mode=side] #paneA{right:calc(50% + 1px)}
+.stage[data-mode=side] #paneB{left:calc(50% + 1px)}
+.stage[data-mode=after] #paneA{display:none}
+.divider{position:absolute;top:0;bottom:0;left:50%;width:0;border-left:2px solid var(--acc);z-index:3}
+.stage:not([data-mode=slider]) .divider{display:none}
+.grip{position:absolute;top:50%;left:-23px;width:44px;height:44px;margin-top:-22px;border-radius:50%;border:0;background:var(--acc);color:#fff;cursor:ew-resize;display:grid;place-items:center;box-shadow:0 2px 8px rgba(6,34,46,.35)}
+.grip svg{width:22px;height:22px;fill:#fff}
+.tag{position:absolute;top:10px;z-index:2;padding:2px 10px;border-radius:99px;background:rgba(6,34,46,.78);color:#fff;font-size:13px;pointer-events:none}
+#paneA .tag{left:10px}
+#paneB .tag{right:10px}
+.pill{position:absolute;left:10px;bottom:10px;z-index:4;padding:4px 12px;border-radius:99px;background:rgba(6,34,46,.82);color:#fff;font-size:13px;pointer-events:none;font-variant-numeric:tabular-nums}
+.sample{position:absolute;right:10px;bottom:10px;z-index:4;padding:4px 12px;border-radius:99px;background:rgba(255,255,255,.92);color:#06222e;font-size:13px}
+.cursor{position:absolute;z-index:5;border:2px solid #fff;outline:1px solid #06222e;border-radius:50%;pointer-events:none;display:none;transform:translate(-50%,-50%)}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute);z-index:6}
+.alert.info{background:var(--surf);border-color:var(--line)}
+.alert{margin:10px 0 0;padding:10px 14px;border-radius:12px;background:light-dark(#ffe3ee,#4a1029);color:var(--ink);border:1px solid var(--acc);font-size:15px}
+.trans{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.trans .flabel{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;min-width:9.5em}
+.trans input[type=range]{flex:1 1 160px}
+.trans2{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px;align-items:center}
+.timeline{display:flex;gap:1px;height:26px;margin-top:10px;border-radius:8px;overflow:hidden;background:var(--line)}
+.timeline button{flex:1 1 0;min-width:0;border:0;padding:0;background:var(--surf2);cursor:pointer}
+.timeline button.ready{background:light-dark(#b9e3f1,#1c5870)}
+.timeline button.on{background:var(--acc)}
+.tlcap{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--mute);margin-top:4px}
+.seg{display:flex;flex-wrap:wrap;gap:3px;background:var(--surf2);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg label{flex:1 1 auto;position:relative}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:4px 12px;border-radius:9px;cursor:pointer;font-size:14px;font-weight:500;text-align:center;white-space:nowrap}
+.seg input:checked+span{background:var(--ink);color:var(--bg)}
+.seg input:disabled+span{opacity:.4;cursor:not-allowed}
+.sw{display:inline-block;width:16px;height:16px;border-radius:4px;border:1px solid var(--line);flex:none}
+.side{display:grid;gap:14px}
+.panel{background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:16px}
+.panel>p{margin:6px 0 0;font-size:14px;color:var(--mute)}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center;margin-top:12px}
+.ctl>label,.ctl>span:first-child{font-weight:500;font-size:15px}
+.ctl output{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ctl input[type=range]{grid-column:1/-1}
+.ctl.off{opacity:.45}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px;background:transparent;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--surf);border:3px solid var(--acc);margin-top:-8px}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--surf);border:3px solid var(--acc)}
+.tog{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;min-height:36px;cursor:pointer;font-weight:500;font-size:15px}
+.tog input{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:99px;background:var(--line);position:relative;flex:none;cursor:pointer;transition:background .15s;margin:0}
+.tog input::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.tog input:checked{background:var(--acc)}
+.tog input:checked::after{left:21px}
+.keys{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 2px 2px 8px;border-radius:99px;border:1px solid var(--line);background:var(--surf2);font-size:13px;font-variant-numeric:tabular-nums}
+.chip button{width:30px;height:30px;border:0;border-radius:50%;background:transparent;cursor:pointer;font-size:17px;line-height:1}
+.chip button:hover{background:var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surf);padding:0 12px;font-size:16px}
+input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-radius:12px;padding:3px;background:var(--surf);cursor:pointer}
+.export{background:var(--surf);border-top:1px solid var(--line)}
+.exgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;padding-top:28px;padding-bottom:36px}
+.fmtnote{margin:10px 0 0;font-size:15px;color:var(--mute);min-height:3em}
+.opts{margin-top:6px}
+.opts[hidden]{display:none}
+.oprow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
+.oprow>span{font-weight:500;font-size:15px;min-width:9em}
+.swb{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);cursor:pointer}
+.swb[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
+.exrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.prog{margin-top:14px}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.prog span{display:block;margin-top:6px;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.result{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--surf2);display:grid;gap:12px;align-content:start}
+.rprev{height:clamp(220px,34vh,340px);border-radius:12px;display:grid;place-items:center;overflow:hidden;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/16px 16px}
+.rprev img,.rprev video{max-width:100%;max-height:100%;display:block}
+.rprev.none{background:var(--surf);border:1px dashed var(--line)}
+.rempty{color:var(--mute);font-size:15px;padding:20px;text-align:center;max-width:36ch;margin:0}
+.seg.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:8px}
+.stats div{background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.stats small{display:block;font-size:13px;color:var(--mute)}
+.stats b{font:500 19px "Space Grotesk",Inter,sans-serif;white-space:nowrap}
+.verify{margin:0;font-size:15px;display:flex;gap:8px;align-items:flex-start}
+.verify i{flex:none;width:20px;height:20px;border-radius:50%;margin-top:2px;background:#16a34a;display:grid;place-items:center;color:#fff;font-style:normal;font-size:13px;font-weight:600}
+.verify.bad i{background:var(--acc)}
+.dropveil{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:color-mix(in srgb,var(--bg) 82%,transparent);border:4px dashed var(--acc);font:500 26px "Space Grotesk",sans-serif}
+.dropveil.on{display:grid}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:12px;font-size:15px;max-width:min(92vw,520px);opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+.foot{padding-top:18px;padding-bottom:28px;font-size:14px;color:var(--mute)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(max-width:980px){.work{grid-template-columns:minmax(0,1fr)}.viewer{position:static}.side{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}}
+@media(max-width:760px){.exgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.stage{height:clamp(260px,52vh,460px)}.trans .flabel{min-width:0}.top{padding-top:18px}}
+@media(prefers-reduced-motion:reduce){.tog input,.tog input::after,.toast{transition:none}}
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <div>
+    <h1>nobg.gif</h1>
+    <p class="lede">Penghapus latar GIF. Setiap frame dibersihkan dengan tepi halus tanpa halo, sementara urutan, durasi, dan loop animasi tetap sama. Ekspor ke GIF, WebP, WebM, atau MP4. Semua diproses di browser Anda, tidak ada file yang diunggah.</p>
+  </div>
+  <div class="upl">
+    <label class="btn pri" for="file">Pilih GIF</label>
+    <input type="file" id="file" class="vh" accept="image/gif,image/webp,image/png,image/apng,.gif,.webp,.png,.apng">
+    <small>atau seret &amp; lepas, atau tempel (Ctrl+V)</small>
+  </div>
+</header>
+
+<main class="wrap work">
+  <section class="viewer" aria-label="Pratinjau">
+    <div class="fileinfo" id="fileinfo"></div>
+    <div class="stage" id="stage" tabindex="0" data-mode="slider" data-bg="checker" aria-label="Pratinjau sebelum dan sesudah. Spasi: putar atau jeda, panah: pindah frame.">
+      <div class="pane" id="paneB"><canvas id="cvA"></canvas><canvas id="cvO" hidden></canvas><span class="tag">Sesudah</span></div>
+      <div class="pane" id="paneA"><canvas id="cvB"></canvas><span class="tag">Sebelum</span></div>
+      <div class="divider" id="divider"><button class="grip" id="grip" type="button" aria-label="Geser garis pembanding (panah kiri/kanan)"><svg viewBox="0 0 24 24"><path d="M9 6 3 12l6 6V6zm6 0v12l6-6-6-6z"/></svg></button></div>
+      <div class="cursor" id="cursor"></div>
+      <div class="pill" id="pill">Memuat…</div>
+      <div class="sample" id="sampleTag">Contoh animasi buatan</div>
+    </div>
+    <div id="alert" class="alert" role="alert" hidden></div>
+    <div class="trans">
+      <button class="ib" id="play" type="button" aria-label="Jeda"><svg viewBox="0 0 24 24"><path id="playIcon" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+      <button class="ib" id="prev" type="button" aria-label="Frame sebelumnya"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg></button>
+      <button class="ib" id="next" type="button" aria-label="Frame berikutnya"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg></button>
+      <span class="flabel" id="flabel">Frame 1/1</span>
+      <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Pilih frame">
+    </div>
+    <div class="timeline" id="timeline" aria-label="Frame, lebar sesuai durasi"></div>
+    <div class="tlcap"><span id="tlL">Lebar tiap ruas = durasi frame</span><span id="tlR"></span></div>
+    <div class="trans2">
+      <div class="seg" role="radiogroup" aria-label="Tampilan">
+        <label><input type="radio" name="vmode" value="slider" checked><span>Geser</span></label>
+        <label><input type="radio" name="vmode" value="side"><span>Berdampingan</span></label>
+        <label><input type="radio" name="vmode" value="after"><span>Hasil</span></label>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="Latar pratinjau">
+        <label title="Kotak-kotak"><input type="radio" name="vbg" value="checker" checked><span><i class="sw" style="background:repeating-conic-gradient(#ccd 0 25%,#fff 0 50%) 0 0/8px 8px"></i><b class="vh">Kotak-kotak</b></span></label>
+        <label title="Putih"><input type="radio" name="vbg" value="white"><span><i class="sw" style="background:#fff"></i><b class="vh">Putih</b></span></label>
+        <label title="Hitam"><input type="radio" name="vbg" value="black"><span><i class="sw" style="background:#000"></i><b class="vh">Hitam</b></span></label>
+        <label title="Warna lain"><input type="radio" name="vbg" value="color"><span><i class="sw" id="pvSw" style="background:#ff2e7e"></i><b class="vh">Warna lain</b></span></label>
+      </div>
+      <input type="color" id="pvColor" value="#ff2e7e" aria-label="Warna latar pratinjau">
+      <div class="seg" role="radiogroup" aria-label="Zoom">
+        <label><input type="radio" name="zoom" value="fit" checked><span>Pas</span></label>
+        <label><input type="radio" name="zoom" value="1"><span>1:1</span></label>
+        <label><input type="radio" name="zoom" value="2"><span>2×</span></label>
+        <label><input type="radio" name="zoom" value="4"><span>4×</span></label>
+      </div>
+    </div>
+  </section>
+
+  <aside class="side" id="side" aria-label="Pengaturan">
+    <div class="panel">
+      <h2>Latar</h2>
+      <div class="seg" role="radiogroup" aria-label="Metode" style="margin-top:12px">
+        <label><input type="radio" name="mode" value="flood"><span>Warna tepi</span></label>
+        <label><input type="radio" name="mode" value="global"><span>Semua serupa</span></label>
+        <label><input type="radio" name="mode" value="plate"><span>Latar statis</span></label>
+      </div>
+      <p id="modeHint"></p>
+      <div id="keyBox">
+        <div class="keys" id="keys"></div>
+        <div class="row">
+          <button class="btn" id="pick" type="button" aria-pressed="false">Ambil warna dari gambar</button>
+          <button class="btn" id="redetect" type="button">Deteksi ulang</button>
+        </div>
+      </div>
+      <div class="ctl"><label for="tol">Toleransi warna</label><output id="tolV"></output><input type="range" id="tol" data-k="tol" min="1" max="60" step="1"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Tepi</h2>
+      <div class="ctl" data-px="1"><label for="edge">Tepi halus (anti-alias)</label><output id="edgeV"></output><input type="range" id="edge" data-k="edge" min="0" max="3" step="1"></div>
+      <div class="ctl"><label for="shift">Geser tepi</label><output id="shiftV"></output><input type="range" id="shift" data-k="shift" min="-3" max="3" step="1"></div>
+      <div class="ctl" data-px="1"><label for="feather">Feather</label><output id="featherV"></output><input type="range" id="feather" data-k="feather" min="0" max="3" step="0.5"></div>
+      <label class="tog" data-px="1">Hilangkan halo warna<input type="checkbox" id="decon" data-k="decon"></label>
+      <div class="ctl"><label for="minIsland">Hapus bintik kecil</label><output id="minIslandV"></output><input type="range" id="minIsland" data-k="minIsland" min="0" max="300" step="2"></div>
+      <div class="ctl"><label for="minHole">Tutup lubang kecil</label><output id="minHoleV"></output><input type="range" id="minHole" data-k="minHole" min="0" max="600" step="4"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Kualitas</h2>
+      <div class="ctl" data-px="1"><label for="sharpen">Pertajam</label><output id="sharpenV"></output><input type="range" id="sharpen" data-k="sharpen" min="0" max="100" step="5"></div>
+      <div class="ctl" data-px="1"><label for="denoise">Bersihkan noise dithering</label><output id="denoiseV"></output><input type="range" id="denoise" data-k="denoise" min="0" max="100" step="5"></div>
+      <div class="ctl"><span>Skala output</span><output id="scaleV"></output></div>
+      <div class="seg" role="radiogroup" aria-label="Skala output" style="margin-top:6px">
+        <label><input type="radio" name="scale" value="0.5"><span>0,5×</span></label>
+        <label><input type="radio" name="scale" value="1"><span>1×</span></label>
+        <label><input type="radio" name="scale" value="1.5"><span>1,5×</span></label>
+        <label><input type="radio" name="scale" value="2"><span>2×</span></label>
+      </div>
+      <label class="tog">Mode pixel art (tepi tajam, skala tanpa blur)<input type="checkbox" id="pixel" data-k="pixel"></label>
+      <div class="row"><button class="btn" id="reset" type="button">Kembalikan pengaturan otomatis</button></div>
+    </div>
+
+    <div class="panel">
+      <h2>Koreksi manual</h2>
+      <p>Lukis di pratinjau untuk menahan bagian yang ikut terhapus atau menghapus sisa latar. Coretan Pertahankan juga menjadi pembatas, jadi garis tipis di celah garis luar mencegah latar "bocor" ke dalam subjek.</p>
+      <div class="seg g2" role="radiogroup" aria-label="Alat" style="margin-top:12px">
+        <label><input type="radio" name="tool" value="view" checked><span>Lihat</span></label>
+        <label><input type="radio" name="tool" value="keep"><span><i class="sw" style="background:#2f7bff"></i>Pertahankan</span></label>
+        <label><input type="radio" name="tool" value="remove"><span><i class="sw" style="background:#ff2e7e"></i>Hapus</span></label>
+        <label><input type="radio" name="tool" value="erase"><span>Penghapus</span></label>
+      </div>
+      <div class="ctl"><label for="brush">Ukuran kuas</label><output id="brushV"></output><input type="range" id="brush" min="2" max="80" step="1" value="14"></div>
+      <div class="seg" role="radiogroup" aria-label="Berlaku untuk" style="margin-top:10px">
+        <label><input type="radio" name="scope" value="all" checked><span>Semua frame</span></label>
+        <label><input type="radio" name="scope" value="frame"><span>Frame ini saja</span></label>
+      </div>
+      <div class="row"><button class="btn" id="undo" type="button" disabled>Urungkan</button><button class="btn" id="clearOv" type="button" disabled>Bersihkan coretan</button></div>
+    </div>
+  </aside>
+</main>
+
+<section class="export" aria-labelledby="exH">
+  <div class="wrap exgrid">
+    <div>
+      <h2 id="exH">Ekspor</h2>
+      <div class="seg" role="radiogroup" aria-label="Format" style="margin-top:12px">
+        <label><input type="radio" name="fmt" value="gif" checked><span>GIF</span></label>
+        <label><input type="radio" name="fmt" value="webp"><span>WebP</span></label>
+        <label><input type="radio" name="fmt" value="webm"><span>WebM</span></label>
+        <label><input type="radio" name="fmt" value="mp4"><span>MP4</span></label>
+      </div>
+      <p class="fmtnote" id="fmtNote"></p>
+      <div class="opts" data-f="gif">
+        <div class="oprow"><span>Jumlah warna</span><select id="gColors" aria-label="Jumlah warna"><option value="256">256 (terbaik)</option><option value="128">128</option><option value="64">64</option><option value="32">32 (terkecil)</option></select></div>
+        <div class="oprow"><span>Palet</span><div class="seg" role="radiogroup" aria-label="Palet"><label><input type="radio" name="gPal" value="local" checked><span>Per frame</span></label><label><input type="radio" name="gPal" value="global"><span>Global</span></label></div></div>
+        <label class="tog">Dithering (gradasi lebih halus)<input type="checkbox" id="gDither"></label>
+        <div class="ctl"><label for="gThr">Ambang transparansi</label><output id="gThrV"></output><input type="range" id="gThr" min="13" max="242" step="1" value="128"></div>
+        <label class="tog">Lebur tepi ke warna latar tujuan<input type="checkbox" id="gMatte"></label>
+        <div class="oprow" id="gMatteRow" hidden><span>Warna latar tujuan</span><input type="color" id="gMatteC" value="#ffffff" aria-label="Warna latar tujuan"></div>
+      </div>
+      <div class="opts" data-f="webp" hidden>
+        <div class="ctl"><label for="wQ">Kualitas</label><output id="wQV"></output><input type="range" id="wQ" min="50" max="100" step="1" value="90"></div>
+        <p class="hint">Tiap frame juga dicoba dalam mode lossless; versi yang lebih kecil yang dipakai.</p>
+      </div>
+      <div class="opts" data-f="webm" hidden>
+        <label class="tog">Pertahankan transparansi (VP9 alfa)<input type="checkbox" id="vAlpha" checked></label>
+      </div>
+      <div class="opts" data-f="video" hidden>
+        <div class="oprow" id="vBgRow"><span>Warna latar pengganti</span><span class="row" id="vSw" style="margin:0"></span><input type="color" id="vBg" value="#ffffff" aria-label="Warna latar pengganti"></div>
+        <div class="oprow"><span>Kualitas</span><select id="vQ" aria-label="Kualitas video"><option value="medium">Sedang</option><option value="high" selected>Tinggi</option><option value="vhigh">Sangat tinggi</option></select></div>
+        <div class="oprow"><span>Putar ulang</span><select id="vRep" aria-label="Jumlah putaran"><option value="1">1× (sekali)</option><option value="2">2×</option><option value="3">3×</option><option value="5">5×</option><option value="10">10×</option></select></div>
+      </div>
+      <div class="exrow"><button class="btn pri" id="go" type="button">Ekspor GIF</button><button class="btn" id="cancel" type="button" hidden>Batal</button></div>
+      <div class="prog" id="prog" hidden><div class="bar"><i id="progBar"></i></div><span id="progTxt"></span></div>
+    </div>
+    <div class="result" id="result" aria-live="polite">
+      <div class="rprev none"><p class="rempty">Hasil ekspor tampil di sini bersama ukuran file dan hasil pemeriksaan frame, durasi, dan loop.</p></div>
+    </div>
+  </div>
+</section>
+<footer class="wrap foot"><p style="margin:0 0 6px">nobg.gif 1.0 · kode sumber di <a href="https://github.com/HikiNarou/nobg.gif" style="color:inherit">github.com/HikiNarou/nobg.gif</a></p>Tips: periksa tepi pada latar hitam dan putih dengan zoom 2× atau 4×. GIF hanya mengenal transparansi penuh atau tidak sama sekali; untuk tepi semi-transparan yang halus gunakan WebP atau WebM.</footer>
+<div class="dropveil" id="veil">Lepaskan untuk memuat file</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>/*CORE*/</script>
+<script>/*APP*/</script>
+</body>
+</html>

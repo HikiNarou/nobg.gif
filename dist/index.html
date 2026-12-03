@@ -1,0 +1,1834 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nobg.gif</title>
+<meta name="description" content="Hapus latar GIF animasi langsung di browser: tepi halus tanpa halo, durasi dan loop tetap utuh. Ekspor ke GIF, WebP, WebM, atau MP4.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE  work tool: precise and calm, the checkerboard does the talking
+   IDEA   a film cutter's light table: a lit comparison window with the frame strip running under it
+   PICTURE the live before/after view of the GIF split by a draggable pink cut line, and a strip of frames sized by duration
+   COLOUR ice #dff1f7 ground, ink #06222e, hot pink #ff2e7e for the cut line and main action; night #06222e
+   TYPE   Space Grotesk 500 headings + Inter text
+   LAYOUT laptop: slim title row, sticky viewer left with the controls column right, export band across; phone: title, viewer, controls, export */
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#e2f1f6);--mute:light-dark(#3d5c68,#97b6c2);--surf:light-dark(#ffffff,#0b3040);--surf2:light-dark(#ecf7fb,#0f394a);--line:light-dark(#c0dce7,#21526a);--acc:#ff2e7e;--acc-ink:light-dark(#c4145a,#ff6fa3);--c1:light-dark(#ffffff,#22343c);--c2:light-dark(#dbe4e8,#2c414a);--keep:#2f7bff}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:500;letter-spacing:-.02em;margin:0}
+h1{font-size:clamp(30px,4vw,42px);line-height:1.05;text-wrap:balance}
+h2{font-size:19px;line-height:1.2}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:1320px;margin:0 auto;padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px 32px;padding-top:24px;padding-bottom:14px}
+.lede{margin:8px 0 0;max-width:62ch;color:var(--mute)}
+.upl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.upl small{color:var(--mute);font-size:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surf);font-weight:500;font-size:15px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn:focus-visible,.ib:focus-visible,.seg input:focus-visible+span,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.pri:hover{background:#e8186a;border-color:#e8186a}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.ib{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surf);cursor:pointer;flex:none}
+.ib svg{width:20px;height:20px;fill:currentColor}
+.work{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(300px,1fr);gap:20px;padding-bottom:28px;align-items:start}
+.viewer{position:sticky;top:12px}
+.fileinfo{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;font-size:14px}
+.fileinfo span{background:var(--surf);border:1px solid var(--line);border-radius:99px;padding:3px 11px;white-space:nowrap}
+.fileinfo b{font-weight:600}
+.stage{position:relative;height:clamp(300px,60vh,620px);border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--surf);touch-action:pan-y;user-select:none;-webkit-user-select:none;outline:none}
+.stage.tool{touch-action:none;cursor:crosshair}
+.stage.panning{cursor:grab}
+.stage:focus-visible{box-shadow:0 0 0 3px var(--acc)}
+.pane{position:absolute;inset:0;overflow:hidden}
+.stage[data-bg=checker] .pane{background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/18px 18px}
+.stage[data-bg=white] .pane{background:#fff}
+.stage[data-bg=black] .pane{background:#000}
+.stage[data-bg=color] .pane{background:var(--pv,#ff2e7e)}
+.pane canvas{position:absolute;image-rendering:auto}
+.stage.pix canvas{image-rendering:pixelated}
+#cvO{opacity:.9}
+.stage[data-mode=side] #paneA{right:calc(50% + 1px)}
+.stage[data-mode=side] #paneB{left:calc(50% + 1px)}
+.stage[data-mode=after] #paneA{display:none}
+.divider{position:absolute;top:0;bottom:0;left:50%;width:0;border-left:2px solid var(--acc);z-index:3}
+.stage:not([data-mode=slider]) .divider{display:none}
+.grip{position:absolute;top:50%;left:-23px;width:44px;height:44px;margin-top:-22px;border-radius:50%;border:0;background:var(--acc);color:#fff;cursor:ew-resize;display:grid;place-items:center;box-shadow:0 2px 8px rgba(6,34,46,.35)}
+.grip svg{width:22px;height:22px;fill:#fff}
+.tag{position:absolute;top:10px;z-index:2;padding:2px 10px;border-radius:99px;background:rgba(6,34,46,.78);color:#fff;font-size:13px;pointer-events:none}
+#paneA .tag{left:10px}
+#paneB .tag{right:10px}
+.pill{position:absolute;left:10px;bottom:10px;z-index:4;padding:4px 12px;border-radius:99px;background:rgba(6,34,46,.82);color:#fff;font-size:13px;pointer-events:none;font-variant-numeric:tabular-nums}
+.sample{position:absolute;right:10px;bottom:10px;z-index:4;padding:4px 12px;border-radius:99px;background:rgba(255,255,255,.92);color:#06222e;font-size:13px}
+.cursor{position:absolute;z-index:5;border:2px solid #fff;outline:1px solid #06222e;border-radius:50%;pointer-events:none;display:none;transform:translate(-50%,-50%)}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute);z-index:6}
+.alert.info{background:var(--surf);border-color:var(--line)}
+.alert{margin:10px 0 0;padding:10px 14px;border-radius:12px;background:light-dark(#ffe3ee,#4a1029);color:var(--ink);border:1px solid var(--acc);font-size:15px}
+.trans{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.trans .flabel{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;min-width:9.5em}
+.trans input[type=range]{flex:1 1 160px}
+.trans2{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px;align-items:center}
+.timeline{display:flex;gap:1px;height:26px;margin-top:10px;border-radius:8px;overflow:hidden;background:var(--line)}
+.timeline button{flex:1 1 0;min-width:0;border:0;padding:0;background:var(--surf2);cursor:pointer}
+.timeline button.ready{background:light-dark(#b9e3f1,#1c5870)}
+.timeline button.on{background:var(--acc)}
+.tlcap{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--mute);margin-top:4px}
+.seg{display:flex;flex-wrap:wrap;gap:3px;background:var(--surf2);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg label{flex:1 1 auto;position:relative}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:4px 12px;border-radius:9px;cursor:pointer;font-size:14px;font-weight:500;text-align:center;white-space:nowrap}
+.seg input:checked+span{background:var(--ink);color:var(--bg)}
+.seg input:disabled+span{opacity:.4;cursor:not-allowed}
+.sw{display:inline-block;width:16px;height:16px;border-radius:4px;border:1px solid var(--line);flex:none}
+.side{display:grid;gap:14px}
+.panel{background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:16px}
+.panel>p{margin:6px 0 0;font-size:14px;color:var(--mute)}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center;margin-top:12px}
+.ctl>label,.ctl>span:first-child{font-weight:500;font-size:15px}
+.ctl output{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ctl input[type=range]{grid-column:1/-1}
+.ctl.off{opacity:.45}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px;background:transparent;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--surf);border:3px solid var(--acc);margin-top:-8px}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--surf);border:3px solid var(--acc)}
+.tog{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;min-height:36px;cursor:pointer;font-weight:500;font-size:15px}
+.tog input{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:99px;background:var(--line);position:relative;flex:none;cursor:pointer;transition:background .15s;margin:0}
+.tog input::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.tog input:checked{background:var(--acc)}
+.tog input:checked::after{left:21px}
+.keys{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 2px 2px 8px;border-radius:99px;border:1px solid var(--line);background:var(--surf2);font-size:13px;font-variant-numeric:tabular-nums}
+.chip button{width:30px;height:30px;border:0;border-radius:50%;background:transparent;cursor:pointer;font-size:17px;line-height:1}
+.chip button:hover{background:var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surf);padding:0 12px;font-size:16px}
+input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-radius:12px;padding:3px;background:var(--surf);cursor:pointer}
+.export{background:var(--surf);border-top:1px solid var(--line)}
+.exgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;padding-top:28px;padding-bottom:36px}
+.fmtnote{margin:10px 0 0;font-size:15px;color:var(--mute);min-height:3em}
+.opts{margin-top:6px}
+.opts[hidden]{display:none}
+.oprow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
+.oprow>span{font-weight:500;font-size:15px;min-width:9em}
+.swb{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);cursor:pointer}
+.swb[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
+.exrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.prog{margin-top:14px}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.prog span{display:block;margin-top:6px;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.result{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--surf2);display:grid;gap:12px;align-content:start}
+.rprev{height:clamp(220px,34vh,340px);border-radius:12px;display:grid;place-items:center;overflow:hidden;background:repeating-conic-gradient(var(--c2) 0 25%,var(--c1) 0 50%) 0 0/16px 16px}
+.rprev img,.rprev video{max-width:100%;max-height:100%;display:block}
+.rprev.none{background:var(--surf);border:1px dashed var(--line)}
+.rempty{color:var(--mute);font-size:15px;padding:20px;text-align:center;max-width:36ch;margin:0}
+.seg.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:8px}
+.stats div{background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.stats small{display:block;font-size:13px;color:var(--mute)}
+.stats b{font:500 19px "Space Grotesk",Inter,sans-serif;white-space:nowrap}
+.verify{margin:0;font-size:15px;display:flex;gap:8px;align-items:flex-start}
+.verify i{flex:none;width:20px;height:20px;border-radius:50%;margin-top:2px;background:#16a34a;display:grid;place-items:center;color:#fff;font-style:normal;font-size:13px;font-weight:600}
+.verify.bad i{background:var(--acc)}
+.dropveil{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:color-mix(in srgb,var(--bg) 82%,transparent);border:4px dashed var(--acc);font:500 26px "Space Grotesk",sans-serif}
+.dropveil.on{display:grid}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:12px;font-size:15px;max-width:min(92vw,520px);opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+.foot{padding-top:18px;padding-bottom:28px;font-size:14px;color:var(--mute)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(max-width:980px){.work{grid-template-columns:minmax(0,1fr)}.viewer{position:static}.side{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}}
+@media(max-width:760px){.exgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.stage{height:clamp(260px,52vh,460px)}.trans .flabel{min-width:0}.top{padding-top:18px}}
+@media(prefers-reduced-motion:reduce){.tog input,.tog input::after,.toast{transition:none}}
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <div>
+    <h1>nobg.gif</h1>
+    <p class="lede">Penghapus latar GIF. Setiap frame dibersihkan dengan tepi halus tanpa halo, sementara urutan, durasi, dan loop animasi tetap sama. Ekspor ke GIF, WebP, WebM, atau MP4. Semua diproses di browser Anda, tidak ada file yang diunggah.</p>
+  </div>
+  <div class="upl">
+    <label class="btn pri" for="file">Pilih GIF</label>
+    <input type="file" id="file" class="vh" accept="image/gif,image/webp,image/png,image/apng,.gif,.webp,.png,.apng">
+    <small>atau seret &amp; lepas, atau tempel (Ctrl+V)</small>
+  </div>
+</header>
+
+<main class="wrap work">
+  <section class="viewer" aria-label="Pratinjau">
+    <div class="fileinfo" id="fileinfo"></div>
+    <div class="stage" id="stage" tabindex="0" data-mode="slider" data-bg="checker" aria-label="Pratinjau sebelum dan sesudah. Spasi: putar atau jeda, panah: pindah frame.">
+      <div class="pane" id="paneB"><canvas id="cvA"></canvas><canvas id="cvO" hidden></canvas><span class="tag">Sesudah</span></div>
+      <div class="pane" id="paneA"><canvas id="cvB"></canvas><span class="tag">Sebelum</span></div>
+      <div class="divider" id="divider"><button class="grip" id="grip" type="button" aria-label="Geser garis pembanding (panah kiri/kanan)"><svg viewBox="0 0 24 24"><path d="M9 6 3 12l6 6V6zm6 0v12l6-6-6-6z"/></svg></button></div>
+      <div class="cursor" id="cursor"></div>
+      <div class="pill" id="pill">Memuat…</div>
+      <div class="sample" id="sampleTag">Contoh animasi buatan</div>
+    </div>
+    <div id="alert" class="alert" role="alert" hidden></div>
+    <div class="trans">
+      <button class="ib" id="play" type="button" aria-label="Jeda"><svg viewBox="0 0 24 24"><path id="playIcon" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+      <button class="ib" id="prev" type="button" aria-label="Frame sebelumnya"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg></button>
+      <button class="ib" id="next" type="button" aria-label="Frame berikutnya"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg></button>
+      <span class="flabel" id="flabel">Frame 1/1</span>
+      <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Pilih frame">
+    </div>
+    <div class="timeline" id="timeline" aria-label="Frame, lebar sesuai durasi"></div>
+    <div class="tlcap"><span id="tlL">Lebar tiap ruas = durasi frame</span><span id="tlR"></span></div>
+    <div class="trans2">
+      <div class="seg" role="radiogroup" aria-label="Tampilan">
+        <label><input type="radio" name="vmode" value="slider" checked><span>Geser</span></label>
+        <label><input type="radio" name="vmode" value="side"><span>Berdampingan</span></label>
+        <label><input type="radio" name="vmode" value="after"><span>Hasil</span></label>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="Latar pratinjau">
+        <label title="Kotak-kotak"><input type="radio" name="vbg" value="checker" checked><span><i class="sw" style="background:repeating-conic-gradient(#ccd 0 25%,#fff 0 50%) 0 0/8px 8px"></i><b class="vh">Kotak-kotak</b></span></label>
+        <label title="Putih"><input type="radio" name="vbg" value="white"><span><i class="sw" style="background:#fff"></i><b class="vh">Putih</b></span></label>
+        <label title="Hitam"><input type="radio" name="vbg" value="black"><span><i class="sw" style="background:#000"></i><b class="vh">Hitam</b></span></label>
+        <label title="Warna lain"><input type="radio" name="vbg" value="color"><span><i class="sw" id="pvSw" style="background:#ff2e7e"></i><b class="vh">Warna lain</b></span></label>
+      </div>
+      <input type="color" id="pvColor" value="#ff2e7e" aria-label="Warna latar pratinjau">
+      <div class="seg" role="radiogroup" aria-label="Zoom">
+        <label><input type="radio" name="zoom" value="fit" checked><span>Pas</span></label>
+        <label><input type="radio" name="zoom" value="1"><span>1:1</span></label>
+        <label><input type="radio" name="zoom" value="2"><span>2×</span></label>
+        <label><input type="radio" name="zoom" value="4"><span>4×</span></label>
+      </div>
+    </div>
+  </section>
+
+  <aside class="side" id="side" aria-label="Pengaturan">
+    <div class="panel">
+      <h2>Latar</h2>
+      <div class="seg" role="radiogroup" aria-label="Metode" style="margin-top:12px">
+        <label><input type="radio" name="mode" value="flood"><span>Warna tepi</span></label>
+        <label><input type="radio" name="mode" value="global"><span>Semua serupa</span></label>
+        <label><input type="radio" name="mode" value="plate"><span>Latar statis</span></label>
+      </div>
+      <p id="modeHint"></p>
+      <div id="keyBox">
+        <div class="keys" id="keys"></div>
+        <div class="row">
+          <button class="btn" id="pick" type="button" aria-pressed="false">Ambil warna dari gambar</button>
+          <button class="btn" id="redetect" type="button">Deteksi ulang</button>
+        </div>
+      </div>
+      <div class="ctl"><label for="tol">Toleransi warna</label><output id="tolV"></output><input type="range" id="tol" data-k="tol" min="1" max="60" step="1"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Tepi</h2>
+      <div class="ctl" data-px="1"><label for="edge">Tepi halus (anti-alias)</label><output id="edgeV"></output><input type="range" id="edge" data-k="edge" min="0" max="3" step="1"></div>
+      <div class="ctl"><label for="shift">Geser tepi</label><output id="shiftV"></output><input type="range" id="shift" data-k="shift" min="-3" max="3" step="1"></div>
+      <div class="ctl" data-px="1"><label for="feather">Feather</label><output id="featherV"></output><input type="range" id="feather" data-k="feather" min="0" max="3" step="0.5"></div>
+      <label class="tog" data-px="1">Hilangkan halo warna<input type="checkbox" id="decon" data-k="decon"></label>
+      <div class="ctl"><label for="minIsland">Hapus bintik kecil</label><output id="minIslandV"></output><input type="range" id="minIsland" data-k="minIsland" min="0" max="300" step="2"></div>
+      <div class="ctl"><label for="minHole">Tutup lubang kecil</label><output id="minHoleV"></output><input type="range" id="minHole" data-k="minHole" min="0" max="600" step="4"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Kualitas</h2>
+      <div class="ctl" data-px="1"><label for="sharpen">Pertajam</label><output id="sharpenV"></output><input type="range" id="sharpen" data-k="sharpen" min="0" max="100" step="5"></div>
+      <div class="ctl" data-px="1"><label for="denoise">Bersihkan noise dithering</label><output id="denoiseV"></output><input type="range" id="denoise" data-k="denoise" min="0" max="100" step="5"></div>
+      <div class="ctl"><span>Skala output</span><output id="scaleV"></output></div>
+      <div class="seg" role="radiogroup" aria-label="Skala output" style="margin-top:6px">
+        <label><input type="radio" name="scale" value="0.5"><span>0,5×</span></label>
+        <label><input type="radio" name="scale" value="1"><span>1×</span></label>
+        <label><input type="radio" name="scale" value="1.5"><span>1,5×</span></label>
+        <label><input type="radio" name="scale" value="2"><span>2×</span></label>
+      </div>
+      <label class="tog">Mode pixel art (tepi tajam, skala tanpa blur)<input type="checkbox" id="pixel" data-k="pixel"></label>
+      <div class="row"><button class="btn" id="reset" type="button">Kembalikan pengaturan otomatis</button></div>
+    </div>
+
+    <div class="panel">
+      <h2>Koreksi manual</h2>
+      <p>Lukis di pratinjau untuk menahan bagian yang ikut terhapus atau menghapus sisa latar. Coretan Pertahankan juga menjadi pembatas, jadi garis tipis di celah garis luar mencegah latar "bocor" ke dalam subjek.</p>
+      <div class="seg g2" role="radiogroup" aria-label="Alat" style="margin-top:12px">
+        <label><input type="radio" name="tool" value="view" checked><span>Lihat</span></label>
+        <label><input type="radio" name="tool" value="keep"><span><i class="sw" style="background:#2f7bff"></i>Pertahankan</span></label>
+        <label><input type="radio" name="tool" value="remove"><span><i class="sw" style="background:#ff2e7e"></i>Hapus</span></label>
+        <label><input type="radio" name="tool" value="erase"><span>Penghapus</span></label>
+      </div>
+      <div class="ctl"><label for="brush">Ukuran kuas</label><output id="brushV"></output><input type="range" id="brush" min="2" max="80" step="1" value="14"></div>
+      <div class="seg" role="radiogroup" aria-label="Berlaku untuk" style="margin-top:10px">
+        <label><input type="radio" name="scope" value="all" checked><span>Semua frame</span></label>
+        <label><input type="radio" name="scope" value="frame"><span>Frame ini saja</span></label>
+      </div>
+      <div class="row"><button class="btn" id="undo" type="button" disabled>Urungkan</button><button class="btn" id="clearOv" type="button" disabled>Bersihkan coretan</button></div>
+    </div>
+  </aside>
+</main>
+
+<section class="export" aria-labelledby="exH">
+  <div class="wrap exgrid">
+    <div>
+      <h2 id="exH">Ekspor</h2>
+      <div class="seg" role="radiogroup" aria-label="Format" style="margin-top:12px">
+        <label><input type="radio" name="fmt" value="gif" checked><span>GIF</span></label>
+        <label><input type="radio" name="fmt" value="webp"><span>WebP</span></label>
+        <label><input type="radio" name="fmt" value="webm"><span>WebM</span></label>
+        <label><input type="radio" name="fmt" value="mp4"><span>MP4</span></label>
+      </div>
+      <p class="fmtnote" id="fmtNote"></p>
+      <div class="opts" data-f="gif">
+        <div class="oprow"><span>Jumlah warna</span><select id="gColors" aria-label="Jumlah warna"><option value="256">256 (terbaik)</option><option value="128">128</option><option value="64">64</option><option value="32">32 (terkecil)</option></select></div>
+        <div class="oprow"><span>Palet</span><div class="seg" role="radiogroup" aria-label="Palet"><label><input type="radio" name="gPal" value="local" checked><span>Per frame</span></label><label><input type="radio" name="gPal" value="global"><span>Global</span></label></div></div>
+        <label class="tog">Dithering (gradasi lebih halus)<input type="checkbox" id="gDither"></label>
+        <div class="ctl"><label for="gThr">Ambang transparansi</label><output id="gThrV"></output><input type="range" id="gThr" min="13" max="242" step="1" value="128"></div>
+        <label class="tog">Lebur tepi ke warna latar tujuan<input type="checkbox" id="gMatte"></label>
+        <div class="oprow" id="gMatteRow" hidden><span>Warna latar tujuan</span><input type="color" id="gMatteC" value="#ffffff" aria-label="Warna latar tujuan"></div>
+      </div>
+      <div class="opts" data-f="webp" hidden>
+        <div class="ctl"><label for="wQ">Kualitas</label><output id="wQV"></output><input type="range" id="wQ" min="50" max="100" step="1" value="90"></div>
+        <p class="hint">Tiap frame juga dicoba dalam mode lossless; versi yang lebih kecil yang dipakai.</p>
+      </div>
+      <div class="opts" data-f="webm" hidden>
+        <label class="tog">Pertahankan transparansi (VP9 alfa)<input type="checkbox" id="vAlpha" checked></label>
+      </div>
+      <div class="opts" data-f="video" hidden>
+        <div class="oprow" id="vBgRow"><span>Warna latar pengganti</span><span class="row" id="vSw" style="margin:0"></span><input type="color" id="vBg" value="#ffffff" aria-label="Warna latar pengganti"></div>
+        <div class="oprow"><span>Kualitas</span><select id="vQ" aria-label="Kualitas video"><option value="medium">Sedang</option><option value="high" selected>Tinggi</option><option value="vhigh">Sangat tinggi</option></select></div>
+        <div class="oprow"><span>Putar ulang</span><select id="vRep" aria-label="Jumlah putaran"><option value="1">1× (sekali)</option><option value="2">2×</option><option value="3">3×</option><option value="5">5×</option><option value="10">10×</option></select></div>
+      </div>
+      <div class="exrow"><button class="btn pri" id="go" type="button">Ekspor GIF</button><button class="btn" id="cancel" type="button" hidden>Batal</button></div>
+      <div class="prog" id="prog" hidden><div class="bar"><i id="progBar"></i></div><span id="progTxt"></span></div>
+    </div>
+    <div class="result" id="result" aria-live="polite">
+      <div class="rprev none"><p class="rempty">Hasil ekspor tampil di sini bersama ukuran file dan hasil pemeriksaan frame, durasi, dan loop.</p></div>
+    </div>
+  </div>
+</section>
+<footer class="wrap foot"><p style="margin:0 0 6px">nobg.gif 1.0 · kode sumber di <a href="https://github.com/HikiNarou/nobg.gif" style="color:inherit">github.com/HikiNarou/nobg.gif</a></p>Tips: periksa tepi pada latar hitam dan putih dengan zoom 2× atau 4×. GIF hanya mengenal transparansi penuh atau tidak sama sekali; untuk tepi semi-transparan yang halus gunakan WebP atau WebM.</footer>
+<div class="dropveil" id="veil">Lepaskan untuk memuat file</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>/* core.js: pure processing (no DOM). GIF decode/encode, matting, resampling, WebP muxing. */
+const Core = (() => {
+'use strict';
+
+/* ---------- byte writer ---------- */
+class Bytes {
+  constructor(n = 1 << 16) { this.a = new Uint8Array(n); this.n = 0; }
+  ensure(k) {
+    if (this.n + k <= this.a.length) return;
+    let m = this.a.length * 2; while (m < this.n + k) m *= 2;
+    const b = new Uint8Array(m); b.set(this.a.subarray(0, this.n)); this.a = b;
+  }
+  u8(v) { this.ensure(1); this.a[this.n++] = v & 255; }
+  u16(v) { this.ensure(2); this.a[this.n++] = v & 255; this.a[this.n++] = (v >> 8) & 255; }
+  u24(v) { this.ensure(3); this.a[this.n++] = v & 255; this.a[this.n++] = (v >> 8) & 255; this.a[this.n++] = (v >> 16) & 255; }
+  u32(v) { this.ensure(4); for (let i = 0; i < 4; i++) this.a[this.n++] = (v >>> (8 * i)) & 255; }
+  str(s) { this.ensure(s.length); for (let i = 0; i < s.length; i++) this.a[this.n++] = s.charCodeAt(i); }
+  bytes(b, len = b.length) { this.ensure(len); this.a.set(len === b.length ? b : b.subarray(0, len), this.n); this.n += len; }
+  out() { return this.a.slice(0, this.n); }
+}
+
+/* ---------- timing ---------- */
+// Browsers show GIF delays of 0 or 1 centisecond as 100 ms.
+const effMs = cs => (cs <= 1 ? 100 : cs * 10);
+
+/* ---------- GIF decoding ---------- */
+function lzwDecode(minCode, data, npix) {
+  const out = new Uint8Array(npix);
+  const clear = 1 << minCode, eoi = clear + 1;
+  const prefix = new Int16Array(4096), suffix = new Uint8Array(4096), first = new Uint8Array(4096), len = new Uint16Array(4096);
+  for (let i = 0; i < clear; i++) { prefix[i] = -1; suffix[i] = i; first[i] = i; len[i] = 1; }
+  let size = minCode + 1, mask = (1 << size) - 1, next = eoi + 1, prev = -1;
+  let acc = 0, bits = 0, dp = 0, op = 0;
+  const dl = data.length;
+  outer: while (op < npix) {
+    while (bits < size) { if (dp >= dl) break outer; acc |= data[dp++] << bits; bits += 8; }
+    const code = acc & mask; acc >>>= size; bits -= size;
+    if (code === clear) { size = minCode + 1; mask = (1 << size) - 1; next = eoi + 1; prev = -1; continue; }
+    if (code === eoi) break;
+    if (prev === -1) {
+      if (code >= clear) break;
+      out[op++] = code; prev = code; continue;
+    }
+    if (code > next || (code === next && next >= 4096)) break;
+    if (next < 4096) {
+      prefix[next] = prev;
+      suffix[next] = code < next ? first[code] : first[prev];
+      first[next] = first[prev];
+      len[next] = len[prev] + 1;
+      next++;
+      if (next === mask + 1 && size < 12) { size++; mask = (1 << size) - 1; }
+    }
+    const L = len[code], lim = Math.min(op + L, npix);
+    let k = code, o = op + L - 1;
+    while (o >= lim) { k = prefix[k]; o--; }
+    while (o >= op) { out[o--] = suffix[k]; k = prefix[k]; }
+    op = lim; prev = code;
+  }
+  return { idx: out, n: op };
+}
+
+function interlaceRows(h) {
+  const rows = new Int32Array(h); let j = 0;
+  for (const [s, st] of [[0, 8], [4, 8], [2, 4], [1, 2]]) for (let y = s; y < h; y += st) rows[j++] = y;
+  return rows;
+}
+
+const GRAY_CT = (() => { const t = new Uint8Array(768); for (let i = 0; i < 256; i++) t[i * 3] = t[i * 3 + 1] = t[i * 3 + 2] = i; return t; })();
+
+function decodeGIF(input) {
+  const u8 = input instanceof Uint8Array ? input : new Uint8Array(input);
+  if (u8.length < 13 || u8[0] !== 0x47 || u8[1] !== 0x49 || u8[2] !== 0x46 || u8[3] !== 0x38) throw new Error('NOT_GIF');
+  const end = u8.length; let pos = 6;
+  const rd = () => { if (pos >= end) throw new Error('EOF'); return u8[pos++]; };
+  const rd16 = () => rd() | (rd() << 8);
+  const readSubs = () => {
+    const parts = []; let total = 0;
+    for (;;) {
+      if (pos >= end) return { data: join(parts, total), ok: false };
+      const n = u8[pos++];
+      if (n === 0) return { data: join(parts, total), ok: true };
+      const e = Math.min(end, pos + n);
+      parts.push(u8.subarray(pos, e)); total += e - pos;
+      const short = e < pos + n; pos = e;
+      if (short) return { data: join(parts, total), ok: false };
+    }
+  };
+  let W = rd16(), H = rd16();
+  const pk = rd(); rd(); rd();
+  let gct = null;
+  if (pk & 0x80) { const n = 3 * (2 << (pk & 7)); gct = u8.subarray(pos, Math.min(end, pos + n)); pos += n; }
+  const raws = []; let loop = null, gce = null, truncated = false;
+  try {
+    while (pos < end) {
+      const b = u8[pos++];
+      if (b === 0x3B) break;
+      if (b === 0x21) {
+        const label = rd();
+        const blk = readSubs(); const d = blk.data;
+        if (label === 0xF9 && d.length >= 4) gce = { disposal: (d[0] >> 2) & 7, trans: (d[0] & 1) ? d[3] : -1, delay: d[1] | (d[2] << 8) };
+        else if (label === 0xFF && d.length >= 14) {
+          const id = String.fromCharCode(...d.subarray(0, 11));
+          if ((id === 'NETSCAPE2.0' || id === 'ANIMEXTS1.0') && d[11] === 1) loop = d[12] | (d[13] << 8);
+        }
+        if (!blk.ok) { truncated = true; break; }
+      } else if (b === 0x2C) {
+        const x = rd16(), y = rd16(), w = rd16(), h = rd16(), p = rd();
+        let ct = gct;
+        if (p & 0x80) { const n = 3 * (2 << (p & 7)); if (pos + n > end) throw new Error('EOF'); ct = u8.subarray(pos, pos + n); pos += n; }
+        const minCode = rd();
+        const blk = readSubs();
+        raws.push({ x, y, w, h, ct, inter: !!(p & 0x40), minCode, data: blk.data, gce });
+        gce = null;
+        if (!blk.ok) { truncated = true; break; }
+      } else if (b === 0x00) { continue; }
+      else { truncated = true; break; }
+    }
+  } catch (e) { truncated = true; }
+  if (!raws.length) throw new Error('NO_FRAMES');
+  if (!W || !H) { for (const r of raws) { W = Math.max(W, r.x + r.w); H = Math.max(H, r.y + r.h); } }
+  const N = W * H, canvas = new Uint8ClampedArray(N * 4), frames = [];
+  let prev = null, saved = null;
+  for (const r of raws) {
+    if (prev) {
+      if (prev.disp === 2) clearRect(canvas, W, H, prev.x, prev.y, prev.w, prev.h);
+      else if (prev.disp === 3 && saved) canvas.set(saved);
+    }
+    const disp = r.gce ? r.gce.disposal : 0;
+    saved = disp === 3 ? canvas.slice() : null;
+    if (r.w > 0 && r.h > 0 && r.minCode >= 1 && r.minCode <= 11) {
+      const { idx, n } = lzwDecode(r.minCode, r.data, r.w * r.h);
+      const rows = r.inter ? interlaceRows(r.h) : null;
+      const ct = r.ct && r.ct.length >= 6 ? r.ct : GRAY_CT, ncol = (ct.length / 3) | 0;
+      const tr = r.gce ? r.gce.trans : -1;
+      for (let j = 0; j < r.h; j++) {
+        const yy = r.y + (rows ? rows[j] : j); if (yy >= H) continue;
+        const rowBase = j * r.w;
+        for (let i = 0; i < r.w; i++) {
+          const k = rowBase + i; if (k >= n) break;
+          const xx = r.x + i; if (xx >= W) break;
+          const ci = idx[k]; if (ci === tr || ci >= ncol) continue;
+          const o = (yy * W + xx) * 4;
+          canvas[o] = ct[ci * 3]; canvas[o + 1] = ct[ci * 3 + 1]; canvas[o + 2] = ct[ci * 3 + 2]; canvas[o + 3] = 255;
+        }
+      }
+    }
+    const delay = r.gce ? r.gce.delay : 0;
+    frames.push({ rgba: canvas.slice(), delay, ms: effMs(delay) });
+    prev = { disp, x: r.x, y: r.y, w: r.w, h: r.h };
+  }
+  return { width: W, height: H, frames, loop, truncated };
+}
+function join(parts, total) {
+  if (parts.length === 1) return parts[0];
+  const o = new Uint8Array(total); let p = 0; for (const a of parts) { o.set(a, p); p += a.length; } return o;
+}
+function clearRect(c, W, H, x, y, w, h) {
+  for (let yy = Math.max(0, y); yy < Math.min(H, y + h); yy++) c.fill(0, (yy * W + Math.max(0, x)) * 4, (yy * W + Math.min(W, x + w)) * 4);
+}
+
+/* ---------- colour ---------- */
+const LIN = new Float32Array(256);
+for (let i = 0; i < 256; i++) { const c = i / 255; LIN[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+const fl = t => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+function labOf(r, g, b, out, o) {
+  const R = LIN[r], G = LIN[g], B = LIN[b];
+  const fx = fl((0.4124564 * R + 0.3575761 * G + 0.1804375 * B) / 0.95047);
+  const fy = fl(0.2126729 * R + 0.7151522 * G + 0.0721750 * B);
+  const fz = fl((0.0193339 * R + 0.1191920 * G + 0.9503041 * B) / 1.08883);
+  out[o] = 116 * fy - 16; out[o + 1] = 500 * (fx - fy); out[o + 2] = 200 * (fy - fz);
+}
+let labStore = new Float32Array(3 * 65536), labN = 0;
+const labIdx = new Map();
+function labKey(key) {
+  let i = labIdx.get(key);
+  if (i === undefined) {
+    if (labIdx.size > 1500000) { labIdx.clear(); labN = 0; }
+    if ((labN + 1) * 3 > labStore.length) { const n = new Float32Array(labStore.length * 2); n.set(labStore); labStore = n; }
+    i = labN++; labOf(key >> 16, (key >> 8) & 255, key & 255, labStore, i * 3); labIdx.set(key, i);
+  }
+  return i * 3;
+}
+function lab(r, g, b) { const o = new Float32Array(3); labOf(r, g, b, o, 0); return o; }
+function deltaE(a, b) { const x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return Math.sqrt(x * x + y * y + z * z); }
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/* ---------- background analysis ---------- */
+function detectBackground(frames, W, H) {
+  const pick = [];
+  const n = frames.length, m = Math.min(n, 6);
+  for (let i = 0; i < m; i++) pick.push(Math.round(i * (n - 1) / Math.max(1, m - 1)));
+  const bins = new Map(); let opaque = 0, transp = 0;
+  const samples = [];
+  const depth = Math.min(2, W, H);
+  const visit = (rgba, x, y) => {
+    const o = (y * W + x) * 4;
+    if (rgba[o + 3] < 128) { transp++; return; }
+    opaque++;
+    const r = rgba[o], g = rgba[o + 1], b = rgba[o + 2];
+    const k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+    let e = bins.get(k); if (!e) { e = [0, 0, 0, 0]; bins.set(k, e); }
+    e[0]++; e[1] += r; e[2] += g; e[3] += b;
+    if (samples.length < 40000) samples.push((r << 16) | (g << 8) | b);
+  };
+  for (const fi of [...new Set(pick)]) {
+    const rgba = frames[fi].rgba;
+    for (let d = 0; d < depth; d++) {
+      for (let x = 0; x < W; x++) { visit(rgba, x, d); visit(rgba, x, H - 1 - d); }
+      for (let y = depth; y < H - depth; y++) { visit(rgba, d, y); visit(rgba, W - 1 - d, y); }
+    }
+  }
+  const sorted = [...bins.values()].sort((a, b) => b[0] - a[0]);
+  const cl = [];
+  for (const e of sorted) {
+    const r = e[1] / e[0], g = e[2] / e[0], b = e[3] / e[0], L = lab(Math.round(r), Math.round(g), Math.round(b));
+    let best = null, bd = 12;
+    for (const c of cl) { const dd = deltaE(L, c.lab); if (dd < bd) { bd = dd; best = c; } }
+    if (best) { best.n += e[0]; best.r += e[1]; best.g += e[2]; best.b += e[3]; }
+    else if (cl.length < 12) cl.push({ n: e[0], r: e[1], g: e[2], b: e[3], lab: L });
+  }
+  const keys = cl.filter(c => c.n / Math.max(1, opaque) >= 0.05).sort((a, b) => b.n - a.n).slice(0, 3)
+    .map(c => ({ r: Math.round(c.r / c.n), g: Math.round(c.g / c.n), b: Math.round(c.b / c.n), share: c.n / opaque }));
+  const coverage = keys.reduce((s, k) => s + k.share, 0);
+  let tol = 12;
+  if (keys.length && samples.length) {
+    const kl = keys.map(k => lab(k.r, k.g, k.b));
+    const ds = [];
+    for (const v of samples) {
+      const L = lab(v >> 16, (v >> 8) & 255, v & 255); let mn = 1e9;
+      for (const k of kl) mn = Math.min(mn, deltaE(L, k));
+      if (mn < 30) ds.push(mn);
+    }
+    ds.sort((a, b) => a - b);
+    if (ds.length) tol = Math.round(Math.min(30, Math.max(8, ds[Math.floor(ds.length * 0.92)] + 6)));
+  }
+  return { keys, coverage, transparentShare: transp / Math.max(1, opaque + transp), tol };
+}
+
+function computePlate(frames, W, H) {
+  const N = W * H, n = frames.length, m = Math.min(n, 31), idx = [];
+  for (let i = 0; i < m; i++) idx.push(Math.round(i * (n - 1) / Math.max(1, m - 1)));
+  const rgb = new Uint8Array(N * 3), labA = new Float32Array(N * 3);
+  const lum = new Float32Array(m), ord = new Int32Array(m);
+  for (let p = 0; p < N; p++) {
+    let c = 0;
+    for (let j = 0; j < m; j++) {
+      const s = frames[idx[j]].rgba, o = p * 4;
+      if (s[o + 3] < 128) continue;
+      lum[c] = s[o] * 0.299 + s[o + 1] * 0.587 + s[o + 2] * 0.114; ord[c] = idx[j]; c++;
+    }
+    if (!c) continue;
+    for (let a = 1; a < c; a++) { const v = lum[a], f = ord[a]; let b = a - 1; while (b >= 0 && lum[b] > v) { lum[b + 1] = lum[b]; ord[b + 1] = ord[b]; b--; } lum[b + 1] = v; ord[b + 1] = f; }
+    const s = frames[ord[c >> 1]].rgba, o = p * 4;
+    rgb[p * 3] = s[o]; rgb[p * 3 + 1] = s[o + 1]; rgb[p * 3 + 2] = s[o + 2];
+    labOf(s[o], s[o + 1], s[o + 2], labA, p * 3);
+  }
+  // Blurred plate + per-pixel noise floor (median distance over frames) make the
+  // comparison robust against GIF dithering and palette shimmer between frames.
+  const blab = boxLab(labA, W, H), m2 = Math.min(n, 12), D = new Uint8Array(m2 * N), noise = new Float32Array(N), tmp = new Uint8Array(m2);
+  for (let j = 0; j < m2; j++) {
+    const L = boxLab(frameLab(frames[Math.round(j * (n - 1) / Math.max(1, m2 - 1))].rgba, N, labA), W, H);
+    for (let p = 0; p < N; p++) { const q = p * 3, a = L[q] - blab[q], b = L[q + 1] - blab[q + 1], c = L[q + 2] - blab[q + 2]; D[j * N + p] = Math.min(255, Math.round(Math.sqrt(a * a + b * b + c * c) * 4)); }
+  }
+  for (let p = 0; p < N; p++) { for (let j = 0; j < m2; j++) tmp[j] = D[j * N + p]; tmp.sort(); noise[p] = tmp[m2 >> 1] / 4; }
+  return { rgb, lab: labA, blab, noise };
+}
+function frameLab(rgba, N, fallback) {
+  const L = new Float32Array(N * 3);
+  for (let p = 0, o = 0; p < N; p++, o += 4) {
+    const q = p * 3;
+    if (rgba[o + 3] < 128) { L[q] = fallback[q]; L[q + 1] = fallback[q + 1]; L[q + 2] = fallback[q + 2]; continue; }
+    const li = labKey((rgba[o] << 16) | (rgba[o + 1] << 8) | rgba[o + 2]);
+    L[q] = labStore[li]; L[q + 1] = labStore[li + 1]; L[q + 2] = labStore[li + 2];
+  }
+  return L;
+}
+function boxLab(L, W, H) {
+  const T = new Float32Array(L.length), O = new Float32Array(L.length);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const x0 = Math.max(0, x - 1), x1 = Math.min(W - 1, x + 1), q = (y * W + x) * 3, k = 1 / (x1 - x0 + 1);
+    for (let c = 0; c < 3; c++) { let v = 0; for (let xx = x0; xx <= x1; xx++) v += L[(y * W + xx) * 3 + c]; T[q + c] = v * k; }
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const y0 = Math.max(0, y - 1), y1 = Math.min(H - 1, y + 1), q = (y * W + x) * 3, k = 1 / (y1 - y0 + 1);
+    for (let c = 0; c < 3; c++) { let v = 0; for (let yy = y0; yy <= y1; yy++) v += T[(yy * W + x) * 3 + c]; O[q + c] = v * k; }
+  }
+  return O;
+}
+
+/* ---------- matting pipeline ---------- */
+const DEFAULTS = Object.freeze({ mode: 'flood', tol: 12, edge: 2, shift: 0, feather: 0, decon: true, minIsland: 8, minHole: 0, sharpen: 20, denoise: 0, scale: 1, pixel: false });
+
+function flipSmall(bg, val, limit, W, H, prot, conn8, skipBorder) {
+  const N = W * H, seen = new Uint8Array(N), stack = new Int32Array(N), comp = new Int32Array(N);
+  for (let s0 = 0; s0 < N; s0++) {
+    if (seen[s0] || bg[s0] !== val) continue;
+    let sp = 0, cn = 0, protect = false, border = false;
+    stack[sp++] = s0; seen[s0] = 1;
+    while (sp) {
+      const p = stack[--sp]; comp[cn++] = p;
+      if (!protect && prot(p)) protect = true;
+      const x = p % W, y = (p - x) / W;
+      if (x === 0 || y === 0 || x === W - 1 || y === H - 1) border = true;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = y + dy; if (yy < 0 || yy >= H) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue; if (!conn8 && dx && dy) continue;
+          const xx = x + dx; if (xx < 0 || xx >= W) continue;
+          const q = yy * W + xx;
+          if (!seen[q] && bg[q] === val) { seen[q] = 1; stack[sp++] = q; }
+        }
+      }
+    }
+    if (cn < limit && !protect && !(skipBorder && border)) for (let i = 0; i < cn; i++) bg[comp[i]] = 1 - val;
+  }
+}
+
+function chamfer(bg, W, H) {
+  const N = W * H, D = new Float32Array(N), S2 = Math.SQRT2;
+  for (let p = 0; p < N; p++) D[p] = bg[p] ? 0 : 1e9;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const p = y * W + x; let v = D[p]; if (!v) continue;
+    if (x > 0) v = Math.min(v, D[p - 1] + 1);
+    if (y > 0) { v = Math.min(v, D[p - W] + 1); if (x > 0) v = Math.min(v, D[p - W - 1] + S2); if (x < W - 1) v = Math.min(v, D[p - W + 1] + S2); }
+    D[p] = v;
+  }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+    const p = y * W + x; let v = D[p]; if (!v) continue;
+    if (x < W - 1) v = Math.min(v, D[p + 1] + 1);
+    if (y < H - 1) { v = Math.min(v, D[p + W] + 1); if (x < W - 1) v = Math.min(v, D[p + W + 1] + S2); if (x > 0) v = Math.min(v, D[p + W - 1] + S2); }
+    D[p] = v;
+  }
+  return D;
+}
+
+function morph(A, W, H, grow, square) {
+  const B = new Float32Array(A.length);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const p = y * W + x; let v = A[p];
+    for (let dy = -1; dy <= 1; dy++) {
+      const yy = y + dy; if (yy < 0 || yy >= H) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        if ((!dx && !dy) || (!square && dx && dy)) continue;
+        const xx = x + dx; if (xx < 0 || xx >= W) continue;
+        const q = A[yy * W + xx];
+        v = grow ? (q > v ? q : v) : (q < v ? q : v);
+      }
+    }
+    B[p] = v;
+  }
+  return B;
+}
+
+function gaussBlur(A, W, H, sigma) {
+  if (sigma <= 0) return A;
+  const r = Math.max(1, Math.ceil(sigma * 2.5)), k = new Float32Array(2 * r + 1);
+  let s = 0; for (let i = -r; i <= r; i++) { k[i + r] = Math.exp(-(i * i) / (2 * sigma * sigma)); s += k[i + r]; }
+  for (let i = 0; i < k.length; i++) k[i] /= s;
+  const tmp = new Float32Array(A.length);
+  for (let y = 0; y < H; y++) { const b = y * W;
+    for (let x = 0; x < W; x++) { let v = 0; for (let i = -r; i <= r; i++) v += A[b + Math.min(W - 1, Math.max(0, x + i))] * k[i + r]; tmp[b + x] = v; } }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let v = 0; for (let i = -r; i <= r; i++) v += tmp[Math.min(H - 1, Math.max(0, y + i)) * W + x] * k[i + r]; A[y * W + x] = v; }
+  return A;
+}
+
+function pad(col, valid, A, W, H, K, src) {
+  const N = W * H, mark = new Int32Array(N);
+  let front = [];
+  for (let p = 0; p < N; p++) {
+    if (!valid[p]) continue;
+    const x = p % W, y = (p - x) / W;
+    if ((x > 0 && !valid[p - 1]) || (x < W - 1 && !valid[p + 1]) || (y > 0 && !valid[p - W]) || (y < H - 1 && !valid[p + W])) front.push(p);
+  }
+  for (let layer = 1; layer <= K && front.length; layer++) {
+    const next = [];
+    for (const p of front) {
+      const x = p % W, y = (p - x) / W;
+      for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;
+        for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue;
+          const q = yy * W + xx; if (!valid[q] && mark[q] !== layer) { mark[q] = layer; next.push(q); } } }
+    }
+    const tmp = new Float32Array(next.length * 3);
+    next.forEach((q, i) => {
+      const x = q % W, y = (q - x) / W; let r = 0, g = 0, b = 0, c = 0;
+      for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;
+        for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue;
+          const s = yy * W + xx; if (valid[s]) { r += col[s * 3]; g += col[s * 3 + 1]; b += col[s * 3 + 2]; c++; } } }
+      tmp[i * 3] = r / c; tmp[i * 3 + 1] = g / c; tmp[i * 3 + 2] = b / c;
+    });
+    next.forEach((q, i) => { col[q * 3] = tmp[i * 3]; col[q * 3 + 1] = tmp[i * 3 + 1]; col[q * 3 + 2] = tmp[i * 3 + 2]; valid[q] = 1; });
+    front = next;
+  }
+  for (let p = 0; p < N; p++) if (A[p] > 0 && !valid[p]) { col[p * 3] = src[p * 4]; col[p * 3 + 1] = src[p * 4 + 1]; col[p * 3 + 2] = src[p * 4 + 2]; }
+}
+
+function bilateral(col, A, W, H, strength) {
+  const sr = 6 + strength * 0.28, inv = 1 / (2 * sr * sr), out = new Float32Array(col.length);
+  out.set(col);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const p = y * W + x; if (A[p] <= 0) continue;
+    const cr = col[p * 3], cg = col[p * 3 + 1], cb = col[p * 3 + 2];
+    let r = 0, g = 0, b = 0, ws = 0;
+    for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;
+      for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue;
+        const q = yy * W + xx; if (A[q] <= 0) continue;
+        const qr = col[q * 3], qg = col[q * 3 + 1], qb = col[q * 3 + 2];
+        const d2 = ((qr - cr) ** 2 + (qg - cg) ** 2 + (qb - cb) ** 2) / 3;
+        const w = (dx && dy ? 0.45 : dx || dy ? 0.7 : 1) * Math.exp(-d2 * inv) * A[q];
+        r += qr * w; g += qg * w; b += qb * w; ws += w; } }
+    out[p * 3] = r / ws; out[p * 3 + 1] = g / ws; out[p * 3 + 2] = b / ws;
+  }
+  col.set(out);
+}
+
+function cubic(x) { x = Math.abs(x); return x < 1 ? 1.5 * x * x * x - 2.5 * x * x + 1 : x < 2 ? -0.5 * x * x * x + 2.5 * x * x - 4 * x + 2 : 0; }
+function weights1D(n, n2) {
+  const f = n2 / n, sc = f < 1 ? f : 1, sup = 2 / sc;
+  const start = new Int32Array(n2 + 1), idx = [], w = [];
+  for (let i = 0; i < n2; i++) {
+    start[i] = idx.length;
+    const c = (i + 0.5) / f - 0.5, lo = Math.ceil(c - sup), hi = Math.floor(c + sup);
+    let sum = 0; const s0 = idx.length;
+    for (let j = lo; j <= hi; j++) { const v = cubic((j - c) * sc); if (!v) continue; idx.push(Math.min(n - 1, Math.max(0, j))); w.push(v); sum += v; }
+    for (let k = s0; k < w.length; k++) w[k] /= sum;
+  }
+  start[n2] = idx.length;
+  return { start, idx: Int32Array.from(idx), w: Float32Array.from(w) };
+}
+function resample(src, W, H, W2, H2) {
+  const N = W * H, P = new Float32Array(N * 4);
+  for (let p = 0, o = 0; p < N; p++, o += 4) { const a = src[o + 3] / 255; P[o] = src[o] * a; P[o + 1] = src[o + 1] * a; P[o + 2] = src[o + 2] * a; P[o + 3] = src[o + 3]; }
+  const wx = weights1D(W, W2), wy = weights1D(H, H2);
+  const T = new Float32Array(W2 * H * 4);
+  for (let y = 0; y < H; y++) for (let i = 0; i < W2; i++) {
+    let r = 0, g = 0, b = 0, a = 0;
+    for (let k = wx.start[i]; k < wx.start[i + 1]; k++) { const o = (y * W + wx.idx[k]) * 4, w = wx.w[k]; r += P[o] * w; g += P[o + 1] * w; b += P[o + 2] * w; a += P[o + 3] * w; }
+    const o = (y * W2 + i) * 4; T[o] = r; T[o + 1] = g; T[o + 2] = b; T[o + 3] = a;
+  }
+  const out = new Uint8ClampedArray(W2 * H2 * 4);
+  for (let j = 0; j < H2; j++) for (let x = 0; x < W2; x++) {
+    let r = 0, g = 0, b = 0, a = 0;
+    for (let k = wy.start[j]; k < wy.start[j + 1]; k++) { const o = (wy.idx[k] * W2 + x) * 4, w = wy.w[k]; r += T[o] * w; g += T[o + 1] * w; b += T[o + 2] * w; a += T[o + 3] * w; }
+    const o = (j * W2 + x) * 4;
+    a = Math.min(255, Math.max(0, a));
+    if (a < 0.5) { out[o + 3] = 0; continue; }
+    const k = 255 / a; out[o] = r * k; out[o + 1] = g * k; out[o + 2] = b * k; out[o + 3] = a;
+  }
+  return out;
+}
+function nearest(src, W, H, W2, H2) {
+  const out = new Uint8ClampedArray(W2 * H2 * 4), u = new Uint32Array(src.buffer, src.byteOffset, W * H), v = new Uint32Array(out.buffer);
+  for (let j = 0; j < H2; j++) { const sy = Math.min(H - 1, Math.floor((j + 0.5) * H / H2));
+    for (let i = 0; i < W2; i++) v[j * W2 + i] = u[sy * W + Math.min(W - 1, Math.floor((i + 0.5) * W / W2))]; }
+  return out;
+}
+function sharpen(out, W, H, amount, sigma) {
+  const N = W * H, Cr = new Float32Array(N), Cg = new Float32Array(N), Cb = new Float32Array(N), Aa = new Float32Array(N);
+  for (let p = 0, o = 0; p < N; p++, o += 4) { const a = out[o + 3] / 255; Aa[p] = a; Cr[p] = out[o] * a; Cg[p] = out[o + 1] * a; Cb[p] = out[o + 2] * a; }
+  for (const ch of [Cr, Cg, Cb, Aa]) gaussBlur(ch, W, H, sigma);
+  for (let p = 0, o = 0; p < N; p++, o += 4) {
+    if (out[o + 3] === 0 || Aa[p] < 1e-4) continue;
+    const ia = 1 / Aa[p];
+    for (let c = 0; c < 3; c++) {
+      const v = out[o + c], bl = (c === 0 ? Cr : c === 1 ? Cg : Cb)[p] * ia, d = v - bl;
+      if (Math.abs(d) > 2) out[o + c] = v + amount * d;
+    }
+  }
+}
+
+/* env: { keys:[{r,g,b}], cache:Map, plate:{rgb,lab}|null, ov:Uint8Array|null } */
+function processFrame(src, W, H, s, env) {
+  const N = W * H, T = s.tol, R = s.pixel ? 0 : s.edge, ov = env.ov || null;
+  const plate = s.mode === 'plate' ? env.plate : null;
+  const keys = env.keys || [], kc = env.cache || new Map();
+  for (const k of keys) if (!k.lab) k.lab = lab(k.r, k.g, k.b);
+  const d = new Float32Array(N), tr = new Uint8Array(N);
+  const FL = plate ? boxLab(frameLab(src, N, plate.lab), W, H) : null, PL = plate ? plate.blab : null;
+  for (let p = 0, o = 0; p < N; p++, o += 4) {
+    if (src[o + 3] < 128) { tr[p] = 1; continue; }
+    const key = (src[o] << 16) | (src[o + 1] << 8) | src[o + 2];
+    if (plate) {
+      const q = p * 3, a = FL[q] - PL[q], b = FL[q + 1] - PL[q + 1], c = FL[q + 2] - PL[q + 2];
+      d[p] = Math.max(0, Math.sqrt(a * a + b * b + c * c) - 1.5 * plate.noise[p]);
+    } else {
+      let v = kc.get(key);
+      if (v === undefined) {
+        v = 1e9; const li = labKey(key);
+        for (const k of keys) { const a = labStore[li] - k.lab[0], b = labStore[li + 1] - k.lab[1], c = labStore[li + 2] - k.lab[2]; const e = Math.sqrt(a * a + b * b + c * c); if (e < v) v = e; }
+        kc.set(key, v);
+      }
+      d[p] = v;
+    }
+  }
+  const keep = p => ov !== null && ov[p] === 1 && !tr[p];
+  const forced = p => ov !== null && ov[p] === 2;
+  const bg = new Uint8Array(N);
+  if (s.mode === 'flood' && !plate) {
+    const q = new Int32Array(N); let qh = 0, qt = 0;
+    const push = p => { if (!bg[p] && !keep(p) && (tr[p] || d[p] <= T || forced(p))) { bg[p] = 1; q[qt++] = p; } };
+    for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); }
+    for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+    for (let p = 0; p < N; p++) if ((tr[p] || forced(p)) && !bg[p] && !keep(p)) { bg[p] = 1; q[qt++] = p; }
+    while (qh < qt) {
+      const p = q[qh++], x = p % W;
+      if (x > 0) push(p - 1); if (x < W - 1) push(p + 1); if (p >= W) push(p - W); if (p < N - W) push(p + W);
+    }
+  } else {
+    for (let p = 0; p < N; p++) bg[p] = keep(p) ? 0 : (tr[p] || forced(p) || d[p] <= T) ? 1 : 0;
+  }
+  if (s.minIsland > 0) flipSmall(bg, 0, s.minIsland, W, H, keep, true, false);
+  if (s.minHole > 0) flipSmall(bg, 1, s.minHole, W, H, p => tr[p] || forced(p), false, true);
+
+  const A = new Float32Array(N), col = new Float32Array(N * 3), valid = new Uint8Array(N);
+  for (let p = 0, o = 0; p < N; p++, o += 4) if (!bg[p]) { A[p] = 1; valid[p] = 1; col[p * 3] = src[o]; col[p * 3 + 1] = src[o + 1]; col[p * 3 + 2] = src[o + 2]; }
+
+  if (R > 0) {
+    const dist = chamfer(bg, W, H);
+    const rb = Math.max(2, Math.ceil(R) + 1), rf = Math.ceil(R) + 2, S2 = Math.max(6, T * 0.75);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const p = y * W + x, isBg = bg[p];
+      if (!isBg) { if (dist[p] > R) continue; }
+      else {
+        if (tr[p] || forced(p)) continue;
+        let nb = false;
+        for (let dy = -1; dy <= 1 && !nb; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;
+          for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; if (!bg[yy * W + xx]) { nb = true; break; } } }
+        if (!nb) continue;
+      }
+      const o = p * 4, Cr = src[o], Cg = src[o + 1], Cb = src[o + 2];
+      let Br = 0, Bg = 0, Bb = 0, bn = 0;
+      if (plate) { Br = plate.rgb[p * 3]; Bg = plate.rgb[p * 3 + 1]; Bb = plate.rgb[p * 3 + 2]; bn = 1; }
+      else {
+        for (let dy = -rb; dy <= rb; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;
+          for (let dx = -rb; dx <= rb; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue;
+            const q = yy * W + xx; if (!bg[q] || tr[q] || forced(q) || d[q] > T) continue;
+            Br += src[q * 4]; Bg += src[q * 4 + 1]; Bb += src[q * 4 + 2]; bn++; } }
+        if (bn) { Br /= bn; Bg /= bn; Bb /= bn; }
+        else if (keys.length) {
+          let bk = keys[0], bd = 1e9; const L = lab(Cr, Cg, Cb);
+          for (const k of keys) { const e = deltaE(L, k.lab); if (e < bd) { bd = e; bk = k; } }
+          Br = bk.r; Bg = bk.g; Bb = bk.b; bn = 1;
+        }
+      }
+      if (!bn) continue;
+      // Core candidates (fully inside the subject) prefer the explanation with the highest alpha;
+      // without any core pixel nearby (hair-thin lines) unmix toward the farthest collinear colour.
+      let best = 1e18, bt = 1, bres = 1e18, Fr = Cr, Fg = Cg, Fb = Cb;
+      let best2 = 1e18, bt2 = 1, bres2 = 1e18, Fr2 = Cr, Fg2 = Cg, Fb2 = Cb;
+      for (let dy = -rf; dy <= rf; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;
+        for (let dx = -rf; dx <= rf; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue;
+          const q = yy * W + xx; if (q === p || bg[q]) continue;
+          const qr = src[q * 4], qg = src[q * 4 + 1], qb = src[q * 4 + 2];
+          const vr = qr - Br, vg = qg - Bg, vb = qb - Bb, vv = vr * vr + vg * vg + vb * vb;
+          if (vv < 64) continue;
+          let t = ((Cr - Br) * vr + (Cg - Bg) * vg + (Cb - Bb) * vb) / vv;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const er = Cr - Br - t * vr, eg = Cg - Bg - t * vg, eb = Cb - Bb - t * vb, res = er * er + eg * eg + eb * eb;
+          const sp = (dx * dx + dy * dy) * 6;
+          if (dist[q] > R) { const cost = res + (1 - t) * 120 + sp; if (cost < best) { best = cost; bt = t; bres = res; Fr = qr; Fg = qg; Fb = qb; } }
+          else { const cost = res + t * 160 + sp; if (cost < best2) { best2 = cost; bt2 = t; bres2 = res; Fr2 = qr; Fg2 = qg; Fb2 = qb; } } } }
+      if (bres > 2500 && bres2 <= 2500) { best = best2; bt = bt2; bres = bres2; Fr = Fr2; Fg = Fg2; Fb = Fb2; }
+      let a, cr = Cr, cg = Cg, cb = Cb;
+      if (best >= 1e18 || bres > 2500) {
+        a = isBg ? 0 : smooth(T, T + S2, d[p]);
+      } else {
+        a = isBg ? Math.min(bt, 0.6) : bt;
+        if (a > 0.004 && a < 0.995 && s.decon) {
+          const w = smooth(0.12, 0.55, a);
+          const ur = Math.min(255, Math.max(0, Br + (Cr - Br) / a)), ug = Math.min(255, Math.max(0, Bg + (Cg - Bg) / a)), ub = Math.min(255, Math.max(0, Bb + (Cb - Bb) / a));
+          cr = Fr + (ur - Fr) * w; cg = Fg + (ug - Fg) * w; cb = Fb + (ub - Fb) * w;
+        }
+      }
+      if (a < 0.04) a = 0; else if (a > 0.97) a = 1;
+      A[p] = a;
+      if (a > 0) { valid[p] = 1; col[p * 3] = cr; col[p * 3 + 1] = cg; col[p * 3 + 2] = cb; }
+      else valid[p] = 0;
+    }
+  }
+  let AA = A;
+  if (s.shift) { const r = Math.abs(s.shift); for (let i = 0; i < r; i++) AA = morph(AA, W, H, s.shift > 0, i % 2 === 1); }
+  if (s.feather > 0 && !s.pixel) { gaussBlur(AA, W, H, s.feather); for (let p = 0; p < N; p++) if (AA[p] < 0.015) AA[p] = 0; }
+  pad(col, valid, AA, W, H, Math.max(0, s.shift) + Math.ceil((s.pixel ? 0 : s.feather) * 3) + 2, src);
+  if (s.denoise > 0 && !s.pixel) { bilateral(col, AA, W, H, s.denoise); if (s.denoise > 60) bilateral(col, AA, W, H, s.denoise - 40); }
+  let out = new Uint8ClampedArray(N * 4);
+  for (let p = 0, o = 0; p < N; p++, o += 4) {
+    const a = Math.round(AA[p] * 255); if (!a) continue;
+    out[o] = col[p * 3]; out[o + 1] = col[p * 3 + 1]; out[o + 2] = col[p * 3 + 2]; out[o + 3] = a;
+  }
+  let w2 = W, h2 = H;
+  if (s.scale && s.scale !== 1) {
+    w2 = Math.max(1, Math.round(W * s.scale)); h2 = Math.max(1, Math.round(H * s.scale));
+    out = s.pixel ? nearest(out, W, H, w2, h2) : resample(out, W, H, w2, h2);
+  }
+  if (s.sharpen > 0 && !s.pixel) sharpen(out, w2, h2, s.sharpen / 100 * 1.4, 0.75 * Math.max(1, s.scale || 1));
+  return { data: out, w: w2, h: h2 };
+}
+
+function scaleRGBA(src, W, H, W2, H2) { return resample(src, W, H, W2, H2); }
+
+/* ---------- palette quantization ---------- */
+const WR = 2, WG = 4, WB = 3;
+function quantize(cnt, sr, sg, sb, K) {
+  const ids = []; for (let i = 0; i < cnt.length; i++) if (cnt[i]) ids.push(i);
+  const M = ids.length, R = new Float64Array(M), G = new Float64Array(M), B = new Float64Array(M), Wt = new Float64Array(M);
+  ids.forEach((i, k) => { Wt[k] = cnt[i]; R[k] = sr[i] / cnt[i]; G[k] = sg[i] / cnt[i]; B[k] = sb[i] / cnt[i]; });
+  if (M <= K) { const pal = new Uint8Array(M * 3); for (let k = 0; k < M; k++) { pal[k * 3] = Math.round(R[k]); pal[k * 3 + 1] = Math.round(G[k]); pal[k * 3 + 2] = Math.round(B[k]); } return pal; }
+  const perm = new Int32Array(M); for (let i = 0; i < M; i++) perm[i] = i;
+  const CH = [R, G, B], CW = [WR, WG, WB];
+  const stat = (lo, hi) => {
+    let w = 0; const s = [0, 0, 0], q = [0, 0, 0];
+    for (let i = lo; i < hi; i++) { const k = perm[i], ww = Wt[k]; w += ww; for (let c = 0; c < 3; c++) { const v = CH[c][k]; s[c] += ww * v; q[c] += ww * v * v; } }
+    let err = 0, ax = 0, bv = -1;
+    for (let c = 0; c < 3; c++) { const v = CW[c] * (q[c] - s[c] * s[c] / w); err += v; if (v > bv) { bv = v; ax = c; } }
+    return { lo, hi, w, err, ax };
+  };
+  const boxes = [stat(0, M)];
+  const pw = new Float64Array(M + 1), ps = [new Float64Array(M + 1), new Float64Array(M + 1), new Float64Array(M + 1)], pq = new Float64Array(M + 1);
+  while (boxes.length < K) {
+    let bi = -1, be = 0;
+    boxes.forEach((b, i) => { if (b.hi - b.lo >= 2 && b.err > be) { be = b.err; bi = i; } });
+    if (bi < 0) break;
+    const b = boxes[bi], ch = CH[b.ax];
+    const seg = Array.from(perm.subarray(b.lo, b.hi)).sort((x, y) => ch[x] - ch[y]); perm.set(seg, b.lo);
+    const n = b.hi - b.lo;
+    for (let i = 0; i < n; i++) {
+      const k = perm[b.lo + i], ww = Wt[k]; pw[i + 1] = pw[i] + ww; let qq = 0;
+      for (let c = 0; c < 3; c++) { const v = CH[c][k]; ps[c][i + 1] = ps[c][i] + ww * v; qq += CW[c] * ww * v * v; }
+      pq[i + 1] = pq[i] + qq;
+    }
+    let bestS = 1, bestE = Infinity;
+    for (let sIdx = 1; sIdx < n; sIdx++) {
+      let e = pq[sIdx] + (pq[n] - pq[sIdx]);
+      const wl = pw[sIdx], wr = pw[n] - pw[sIdx];
+      for (let c = 0; c < 3; c++) { const sl = ps[c][sIdx], srr = ps[c][n] - sl; e -= CW[c] * (sl * sl / wl + srr * srr / wr); }
+      if (e < bestE) { bestE = e; bestS = sIdx; }
+    }
+    boxes.splice(bi, 1, stat(b.lo, b.lo + bestS), stat(b.lo + bestS, b.hi));
+  }
+  const P = boxes.length, pr = new Float64Array(P), pg = new Float64Array(P), pb = new Float64Array(P);
+  boxes.forEach((b, i) => { let w = 0, r = 0, g = 0, bb = 0; for (let j = b.lo; j < b.hi; j++) { const k = perm[j], ww = Wt[k]; w += ww; r += ww * R[k]; g += ww * G[k]; bb += ww * B[k]; } pr[i] = r / w; pg[i] = g / w; pb[i] = bb / w; });
+  for (let it = 0; it < 3; it++) {
+    const ar = new Float64Array(P), ag = new Float64Array(P), ab = new Float64Array(P), aw = new Float64Array(P);
+    for (let k = 0; k < M; k++) {
+      let bi = 0, bd = Infinity;
+      for (let j = 0; j < P; j++) { const dr = R[k] - pr[j], dg = G[k] - pg[j], db = B[k] - pb[j]; const dd = WR * dr * dr + WG * dg * dg + WB * db * db; if (dd < bd) { bd = dd; bi = j; } }
+      const ww = Wt[k]; aw[bi] += ww; ar[bi] += ww * R[k]; ag[bi] += ww * G[k]; ab[bi] += ww * B[k];
+    }
+    for (let j = 0; j < P; j++) if (aw[j]) { pr[j] = ar[j] / aw[j]; pg[j] = ag[j] / aw[j]; pb[j] = ab[j] / aw[j]; }
+  }
+  const pal = new Uint8Array(P * 3);
+  for (let j = 0; j < P; j++) { pal[j * 3] = Math.round(pr[j]); pal[j * 3 + 1] = Math.round(pg[j]); pal[j * 3 + 2] = Math.round(pb[j]); }
+  return pal;
+}
+function nearestIdx(pal, r, g, b) {
+  let bi = 0, bd = Infinity;
+  for (let j = 0, n = pal.length / 3; j < n; j++) { const dr = r - pal[j * 3], dg = g - pal[j * 3 + 1], db = b - pal[j * 3 + 2]; const dd = WR * dr * dr + WG * dg * dg + WB * db * db; if (dd < bd) { bd = dd; bi = j; if (!dd) break; } }
+  return bi;
+}
+
+/* ---------- GIF encoding ---------- */
+function lzwEncode(indices, colorDepth, bw) {
+  const initCodeSize = Math.max(2, colorDepth);
+  bw.u8(initCodeSize);
+  const BITS = 12, HSIZE = 5003, MAXMAX = 4096;
+  const htab = new Int32Array(HSIZE).fill(-1), codetab = new Int32Array(HSIZE), accum = new Uint8Array(256);
+  let aCount = 0, curAccum = 0, curBits = 0;
+  const gInit = initCodeSize + 1, ClearCode = 1 << initCodeSize, EOFCode = ClearCode + 1;
+  let nBits = gInit, maxcode = (1 << nBits) - 1, freeEnt = ClearCode + 2, clearFlg = false;
+  const flush = () => { if (aCount > 0) { bw.u8(aCount); bw.bytes(accum, aCount); aCount = 0; } };
+  const charOut = c => { accum[aCount++] = c; if (aCount >= 254) flush(); };
+  const output = code => {
+    curAccum &= (1 << curBits) - 1;
+    curAccum = curBits > 0 ? (curAccum | (code << curBits)) : code;
+    curBits += nBits;
+    while (curBits >= 8) { charOut(curAccum & 0xff); curAccum >>= 8; curBits -= 8; }
+    if (freeEnt > maxcode || clearFlg) {
+      if (clearFlg) { nBits = gInit; maxcode = (1 << nBits) - 1; clearFlg = false; }
+      else { nBits++; maxcode = nBits === BITS ? MAXMAX : (1 << nBits) - 1; }
+    }
+    if (code === EOFCode) { while (curBits > 0) { charOut(curAccum & 0xff); curAccum >>= 8; curBits -= 8; } flush(); }
+  };
+  output(ClearCode);
+  let ent = indices[0];
+  const n = indices.length;
+  outer: for (let k = 1; k < n; k++) {
+    const c = indices[k], fcode = (c << BITS) + ent;
+    let i = (c << 4) ^ ent;
+    if (htab[i] === fcode) { ent = codetab[i]; continue; }
+    if (htab[i] >= 0) {
+      let disp = HSIZE - i; if (i === 0) disp = 1;
+      do { if ((i -= disp) < 0) i += HSIZE; if (htab[i] === fcode) { ent = codetab[i]; continue outer; } } while (htab[i] >= 0);
+    }
+    output(ent); ent = c;
+    if (freeEnt < MAXMAX) { codetab[i] = freeEnt++; htab[i] = fcode; }
+    else { htab.fill(-1); freeEnt = ClearCode + 2; clearFlg = true; output(ClearCode); }
+  }
+  output(ent); output(EOFCode);
+  bw.u8(0);
+}
+
+// Returns {x,y,w,h,px:Int32Array} where px = packed rgb or -1 (transparent).
+function prepFrame(rgba, W, H, thr, matte) {
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (rgba[(y * W + x) * 4 + 3] >= thr) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return { x: 0, y: 0, w: 1, h: 1, px: Int32Array.of(-1) };
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, px = new Int32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const o = ((y + y0) * W + x + x0) * 4, a = rgba[o + 3];
+    if (a < thr) { px[y * w + x] = -1; continue; }
+    let r = rgba[o], g = rgba[o + 1], b = rgba[o + 2];
+    if (matte && a < 255) { const t = a / 255; r = Math.round(r * t + matte[0] * (1 - t)); g = Math.round(g * t + matte[1] * (1 - t)); b = Math.round(b * t + matte[2] * (1 - t)); }
+    px[y * w + x] = (r << 16) | (g << 8) | b;
+  }
+  return { x: x0, y: y0, w, h, px };
+}
+function histAdd(h, px) {
+  for (let i = 0; i < px.length; i++) { const v = px[i]; if (v < 0) continue; const r = v >> 16, g = (v >> 8) & 255, b = v & 255, k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3); h.cnt[k]++; h.sr[k] += r; h.sg[k] += g; h.sb[k] += b; }
+}
+const newHist = () => ({ cnt: new Uint32Array(32768), sr: new Float64Array(32768), sg: new Float64Array(32768), sb: new Float64Array(32768) });
+function exactPalette(list, K) {
+  const m = new Map();
+  for (const px of list) for (let i = 0; i < px.length; i++) { const v = px[i]; if (v >= 0 && !m.has(v)) { if (m.size >= K) return null; m.set(v, m.size); } }
+  const pal = new Uint8Array(m.size * 3); for (const [v, i] of m) { pal[i * 3] = v >> 16; pal[i * 3 + 1] = (v >> 8) & 255; pal[i * 3 + 2] = v & 255; }
+  return { pal, map: m };
+}
+function mapFrame(f, pal, exact, dither) {
+  const { w, h, px } = f, idx = new Uint8Array(w * h);
+  if (exact) { for (let i = 0; i < px.length; i++) idx[i] = px[i] < 0 ? 0 : exact.get(px[i]) + 1; return idx; }
+  if (!dither) {
+    const cache = new Map();
+    for (let i = 0; i < px.length; i++) { const v = px[i]; if (v < 0) continue; let j = cache.get(v); if (j === undefined) { j = nearestIdx(pal, v >> 16, (v >> 8) & 255, v & 255); cache.set(v, j); } idx[i] = j + 1; }
+    return idx;
+  }
+  const lut = new Int16Array(262144).fill(-1);
+  const er = new Float32Array((w + 2) * 3 * 2);
+  let cur = 0, nxt = (w + 2) * 3;
+  for (let y = 0; y < h; y++) {
+    er.fill(0, nxt, nxt + (w + 2) * 3);
+    const ltr = (y & 1) === 0;
+    for (let k = 0; k < w; k++) {
+      const x = ltr ? k : w - 1 - k, i = y * w + x, v = px[i];
+      if (v < 0) continue;
+      const e = cur + (x + 1) * 3;
+      const r = Math.min(255, Math.max(0, (v >> 16) + er[e])), g = Math.min(255, Math.max(0, ((v >> 8) & 255) + er[e + 1])), b = Math.min(255, Math.max(0, (v & 255) + er[e + 2]));
+      const lk = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
+      let j = lut[lk]; if (j < 0) { j = nearestIdx(pal, r, g, b); lut[lk] = j; }
+      idx[i] = j + 1;
+      const dr = Math.max(-48, Math.min(48, r - pal[j * 3])), dg = Math.max(-48, Math.min(48, g - pal[j * 3 + 1])), db = Math.max(-48, Math.min(48, b - pal[j * 3 + 2]));
+      const dir = ltr ? 1 : -1;
+      const spread = (xx, base, f) => {
+        if (xx < 0 || xx >= w) return; const yy = base === cur ? y : y + 1; if (yy >= h || px[yy * w + xx] < 0) return;
+        const o = base + (xx + 1) * 3; er[o] += dr * f; er[o + 1] += dg * f; er[o + 2] += db * f;
+      };
+      spread(x + dir, cur, 7 / 16); spread(x - dir, nxt, 3 / 16); spread(x, nxt, 5 / 16); spread(x + dir, nxt, 1 / 16);
+    }
+    const t = cur; cur = nxt; nxt = t;
+  }
+  return idx;
+}
+function writeTable(bw, pal, bits, matte) {
+  const n = 1 << bits;
+  bw.u8(matte ? matte[0] : 0); bw.u8(matte ? matte[1] : 0); bw.u8(matte ? matte[2] : 0);
+  bw.bytes(pal);
+  for (let i = pal.length / 3 + 1; i < n; i++) { bw.u8(0); bw.u8(0); bw.u8(0); }
+}
+const bitsFor = n => { let b = 1; while ((1 << b) < n) b++; return b; };
+
+/* frames: [{rgba, delay(cs)}]; opt: {loop:null|n, colors, dither, thr, matte:[r,g,b]|null, palette:'local'|'global'} */
+async function encodeGIF(frames, W, H, opt, tick) {
+  const K = Math.max(2, Math.min(256, opt.colors || 256)) - 1;
+  const thr = Math.max(1, Math.min(255, opt.thr || 128)), matte = opt.matte || null;
+  const bw = new Bytes(1 << 20);
+  const preps = frames.map(f => prepFrame(f.rgba, W, H, thr, matte));
+  let gPal = null, gExact = null, gBits = 0;
+  if (opt.palette === 'global') {
+    const ex = exactPalette(preps.map(p => p.px), K);
+    if (ex) { gPal = ex.pal; gExact = ex.map; }
+    else { const h = newHist(); for (const p of preps) histAdd(h, p.px); gPal = quantize(h.cnt, h.sr, h.sg, h.sb, K); }
+    gBits = bitsFor(gPal.length / 3 + 1);
+  }
+  bw.str('GIF89a'); bw.u16(W); bw.u16(H);
+  bw.u8(gPal ? 0xF0 | (gBits - 1) : 0x70); bw.u8(0); bw.u8(0);
+  if (gPal) writeTable(bw, gPal, gBits, matte);
+  if (opt.loop !== null && opt.loop !== undefined) {
+    bw.u8(0x21); bw.u8(0xFF); bw.u8(11); bw.str('NETSCAPE2.0'); bw.u8(3); bw.u8(1); bw.u16(opt.loop); bw.u8(0);
+  }
+  for (let i = 0; i < preps.length; i++) {
+    const f = preps[i];
+    let pal = gPal, exact = gExact, bits = gBits, local = false;
+    if (!gPal) {
+      const ex = exactPalette([f.px], K);
+      if (ex) { pal = ex.pal; exact = ex.map; }
+      else { const h = newHist(); histAdd(h, f.px); pal = quantize(h.cnt, h.sr, h.sg, h.sb, K); exact = null; }
+      bits = bitsFor(pal.length / 3 + 1); local = true;
+    }
+    const idx = mapFrame(f, pal, exact, !!opt.dither && !exact);
+    bw.u8(0x21); bw.u8(0xF9); bw.u8(4); bw.u8((2 << 2) | 1); bw.u16(frames[i].delay); bw.u8(0); bw.u8(0);
+    bw.u8(0x2C); bw.u16(f.x); bw.u16(f.y); bw.u16(f.w); bw.u16(f.h);
+    if (local) { bw.u8(0x80 | (bits - 1)); writeTable(bw, pal, bits, matte); } else bw.u8(0);
+    lzwEncode(idx, bits, bw);
+    if (tick) await tick(i + 1, preps.length);
+  }
+  bw.u8(0x3B);
+  return bw.out();
+}
+
+/* ---------- WebP (animated) muxing ---------- */
+const s4 = (u, p) => String.fromCharCode(u[p], u[p + 1], u[p + 2], u[p + 3]);
+const r32 = (u, p) => (u[p] | (u[p + 1] << 8) | (u[p + 2] << 16) | (u[p + 3] << 24)) >>> 0;
+function webpChunks(u8) {
+  if (u8.length < 20 || s4(u8, 0) !== 'RIFF' || s4(u8, 8) !== 'WEBP') throw new Error('NOT_WEBP');
+  const out = []; let p = 12;
+  while (p + 8 <= u8.length) {
+    const id = s4(u8, p), sz = r32(u8, p + 4);
+    if (id === 'ALPH' || id === 'VP8 ' || id === 'VP8L') out.push({ id, data: u8.subarray(p + 8, Math.min(u8.length, p + 8 + sz)) });
+    p += 8 + sz + (sz & 1);
+  }
+  if (!out.some(c => c.id !== 'ALPH')) throw new Error('NO_BITSTREAM');
+  return out;
+}
+// frames: [{bytes (still WebP), x, y (even), w, h}]. Each frame replaces its rectangle (no blending)
+// and is cleared to transparent afterwards, so cropped frames composite exactly like full ones.
+function muxWebP(frames, W, H, durs, loop) {
+  const bw = new Bytes(1 << 20);
+  bw.str('RIFF'); bw.u32(0); bw.str('WEBP');
+  bw.str('VP8X'); bw.u32(10); bw.u8(0x10 | 0x02); bw.u24(0); bw.u24(W - 1); bw.u24(H - 1);
+  bw.str('ANIM'); bw.u32(6); bw.u32(0); bw.u16(loop);
+  frames.forEach((f, i) => {
+    const ch = webpChunks(f.bytes);
+    const size = 16 + ch.reduce((s, c) => s + 8 + c.data.length + (c.data.length & 1), 0);
+    bw.str('ANMF'); bw.u32(size); bw.u24(f.x >> 1); bw.u24(f.y >> 1); bw.u24(f.w - 1); bw.u24(f.h - 1);
+    bw.u24(Math.max(1, Math.min(0xFFFFFF, Math.round(durs[i])))); bw.u8(0x03);
+    for (const c of ch) { bw.str(c.id); bw.u32(c.data.length); bw.bytes(c.data); if (c.data.length & 1) bw.u8(0); }
+  });
+  const out = bw.out(); const sz = out.length - 8;
+  out[4] = sz & 255; out[5] = (sz >> 8) & 255; out[6] = (sz >> 16) & 255; out[7] = (sz >>> 24) & 255;
+  return out;
+}
+function inspectWebP(u8) {
+  const res = { frames: 0, durs: [], loop: null, animated: false };
+  let p = 12;
+  while (p + 8 <= u8.length) {
+    const id = s4(u8, p), sz = r32(u8, p + 4);
+    if (id === 'ANIM') { res.loop = u8[p + 12] | (u8[p + 13] << 8); res.animated = true; }
+    if (id === 'ANMF') { res.frames++; res.durs.push(u8[p + 20] | (u8[p + 21] << 8) | (u8[p + 22] << 16)); }
+    p += 8 + sz + (sz & 1);
+  }
+  res.sizeOk = r32(u8, 4) === u8.length - 8;
+  return res;
+}
+
+return { Bytes, effMs, decodeGIF, lzwDecode, detectBackground, computePlate, processFrame, DEFAULTS, encodeGIF, lzwEncode, quantize, muxWebP, inspectWebP, webpChunks, scaleRGBA, lab, deltaE };
+})();
+
+</script>
+<script>{
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const nf1 = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
+const nf2 = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtBytes = b => b < 1024 ? b + ' B' : b < 1048576 ? nf1.format(b / 1024) + ' KB' : nf1.format(b / 1048576) + ' MB';
+const fmtSec = ms => nf2.format(ms / 1000) + ' dtk';
+const loopTxt = l => l === null || l === undefined ? 'putar 1×' : l === 0 ? 'loop terus' : `putar ${l + 1}×`;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const hex = (r, g, b) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+const unhex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const MAX_PIX = 48e6;
+const MB_URL = 'https://cdn.jsdelivr.net/npm/mediabunny@1.66.0/dist/bundles/mediabunny.min.mjs';
+
+const S = {
+  name: '', size: 0, W: 0, H: 0, frames: [], loop: null, sample: false,
+  set: { ...Core.DEFAULTS }, auto: null, keys: [], keyCache: new Map(), plate: null,
+  ovG: null, ovF: new Map(), undo: [], cache: [], cur: 0, playing: true, acc: 0,
+  view: { mode: 'slider', split: 0.5, zoom: 'fit', z: 1, px: 0, py: 0 },
+  tool: 'view', brush: 14, scope: 'all', exporting: false,
+};
+const stage = $('#stage'), paneA = $('#paneA'), paneB = $('#paneB');
+const cvB = $('#cvB'), cvA = $('#cvA'), cvO = $('#cvO');
+const cxB = cvB.getContext('2d'), cxA = cvA.getContext('2d'), cxO = cvO.getContext('2d');
+
+/* ---------- messages ---------- */
+let toastT = 0;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200); }
+function alertMsg(msg, info) { const a = $('#alert'); a.hidden = !msg; a.textContent = msg || ''; a.classList.toggle('info', !!info); a.setAttribute('role', info ? 'status' : 'alert'); }
+function pill(msg) { $('#pill').textContent = msg; }
+
+/* ---------- loading ---------- */
+function sniff(u8) {
+  if (u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46) return 'image/gif';
+  if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4E) return 'image/png';
+  if (u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[8] === 0x57 && u8[9] === 0x45) return 'image/webp';
+  if (u8[0] === 0xFF && u8[1] === 0xD8) return 'image/jpeg';
+  return '';
+}
+async function decodeOther(u8, type) {
+  const t = sniff(u8) || type;
+  if (!t || !t.startsWith('image/')) throw new Error('NOT_IMAGE');
+  if ('ImageDecoder' in window && await ImageDecoder.isTypeSupported(t).catch(() => false)) {
+    const dec = new ImageDecoder({ data: u8, type: t });
+    await dec.completed; await dec.tracks.ready;
+    const tr = dec.tracks.selectedTrack, n = Math.max(1, tr.frameCount);
+    let W = 0, H = 0, cv, cx; const frames = [];
+    for (let i = 0; i < n; i++) {
+      const { image } = await dec.decode({ frameIndex: i });
+      if (!cv) { W = image.displayWidth; H = image.displayHeight; cv = document.createElement('canvas'); cv.width = W; cv.height = H; cx = cv.getContext('2d', { willReadFrequently: true }); }
+      cx.clearRect(0, 0, W, H); cx.drawImage(image, 0, 0, W, H);
+      const cs = Math.max(0, Math.round((image.duration || 0) / 10000));
+      frames.push({ rgba: cx.getImageData(0, 0, W, H).data, delay: cs, ms: Core.effMs(cs) });
+      image.close();
+    }
+    dec.close();
+    const rc = tr.repetitionCount;
+    return { width: W, height: H, frames, loop: n < 2 ? null : rc === Infinity ? 0 : rc > 0 ? rc : null, truncated: false };
+  }
+  const bmp = await createImageBitmap(new Blob([u8], { type: t }));
+  const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+  const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0);
+  return { width: bmp.width, height: bmp.height, frames: [{ rgba: cx.getImageData(0, 0, bmp.width, bmp.height).data, delay: 0, ms: 100 }], loop: null, truncated: false };
+}
+function errText(e) {
+  const m = String(e && e.message || e);
+  if (m === 'NOT_GIF' || m === 'NOT_IMAGE') return 'Format file tidak dikenali. Pilih file GIF (WebP atau PNG animasi juga bisa).';
+  if (m === 'NO_FRAMES') return 'GIF ini tidak berisi frame gambar yang bisa dibaca.';
+  return 'File tidak bisa dibaca: ' + m;
+}
+async function loadBytes(u8, name, type, sample) {
+  if (S.exporting) { toast('Tunggu ekspor selesai sebelum memuat file baru.'); return; }
+  pill('Membaca file…');
+  let dec;
+  try { dec = sniff(u8) === 'image/gif' ? Core.decodeGIF(u8) : await decodeOther(u8, type); }
+  catch (e) { if (!/^(NOT_GIF|NOT_IMAGE|NO_FRAMES)$/.test(e.message)) console.error(e); alertMsg(errText(e)); if (S.frames.length) showReady(); else pill('Belum ada file'); return; }
+  let { width: W, height: H, frames } = dec; const notes = [];
+  if (dec.truncated) notes.push('File ini tampak terpotong atau sedikit rusak; semua frame yang terbaca tetap dimuat.');
+  const total = W * H * frames.length;
+  if (total > MAX_PIX) {
+    const f = Math.sqrt(MAX_PIX / total), W2 = Math.max(1, Math.round(W * f)), H2 = Math.max(1, Math.round(H * f));
+    for (const fr of frames) fr.rgba = Core.scaleRGBA(fr.rgba, W, H, W2, H2);
+    notes.push(`GIF ini sangat besar (${frames.length} frame, ${W}×${H}), jadi resolusinya diperkecil ke ${W2}×${H2} agar muat di memori browser. Jumlah frame dan durasinya tetap.`);
+    W = W2; H = H2;
+  }
+  Object.assign(S, { name, size: u8.length, W, H, frames, loop: dec.loop, sample, plate: null, ovG: null, ovF: new Map(), undo: [], cur: 0, acc: 0 });
+  S.view.zoom = 'fit'; S.view.px = S.view.py = 0; $$('input[name=zoom]').forEach(r => r.checked = r.value === 'fit');
+  autoSettings(true, notes);
+  alertMsg(notes.join(' '), true);
+  $('#sampleTag').hidden = !sample;
+  cvB.width = cvO.width = W; cvB.height = cvO.height = H;
+  renderInfo(); buildTimeline(); updUndo();
+  invalidate(); layout(); draw();
+}
+function autoSettings(fresh, notes) {
+  const det = Core.detectBackground(S.frames, S.W, S.H);
+  const set = { ...Core.DEFAULTS, scale: fresh ? 1 : S.set.scale, pixel: fresh ? false : S.set.pixel, tol: det.tol };
+  if (det.coverage < 0.6 && S.frames.length >= 4 && det.transparentShare < 0.5) {
+    Object.assign(set, { mode: 'plate', tol: 14, minHole: 40, minIsland: 24 });
+    notes && notes.push('Latar terdeteksi bertekstur, jadi metode Latar statis dipilih: latar dihitung dari semua frame. Jika kamera bergerak, ganti ke Warna tepi dan ambil warna latar secara manual.');
+  }
+  if (det.transparentShare >= 0.5 && notes) notes.push('File ini sudah punya latar transparan. Anda tetap bisa merapikan tepi, menghapus sisa latar, atau mengonversinya.');
+  S.set = set; S.auto = { ...set }; S.detTol = det.tol;
+  setKeys(det.keys);
+  syncControls();
+}
+async function loadFile(file) {
+  if (!file) return;
+  try { await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name || 'animasi.gif', file.type, false); }
+  catch (e) { console.error(e); alertMsg(errText(e)); }
+}
+$('#file').addEventListener('change', e => { loadFile(e.target.files[0]); e.target.value = ''; });
+let dragN = 0;
+addEventListener('dragenter', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { dragN++; $('#veil').classList.add('on'); } });
+addEventListener('dragleave', () => { dragN = Math.max(0, dragN - 1); if (!dragN) $('#veil').classList.remove('on'); });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); dragN = 0; $('#veil').classList.remove('on'); const f = e.dataTransfer?.files?.[0]; if (f) loadFile(f); });
+addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); loadFile(f); } });
+
+function renderInfo() {
+  const dur = S.frames.reduce((s, f) => s + f.ms, 0);
+  const items = [[S.name, ''], [`${S.W}×${S.H}`, ' px'], [S.frames.length, ' frame'], [fmtSec(dur), ''], [loopTxt(S.loop), ''], [fmtBytes(S.size), '']];
+  $('#fileinfo').replaceChildren(...items.map(([v, u], i) => { const s = document.createElement('span'); if (i === 0) { s.textContent = v; s.style.fontWeight = 600; } else { const b = document.createElement('b'); b.textContent = v; s.append(b, u); } return s; }));
+  $('#tlR').textContent = `total ${fmtSec(dur)}`;
+}
+
+/* ---------- background keys ---------- */
+function setKeys(list) {
+  S.keys = list.slice(0, 6).map(k => ({ r: k.r, g: k.g, b: k.b }));
+  S.keyCache = new Map();
+  const box = $('#keys');
+  if (!S.keys.length) { box.innerHTML = '<span class="hint" style="margin:0">Belum ada warna latar. Klik "Ambil warna dari gambar".</span>'; return; }
+  box.replaceChildren(...S.keys.map((k, i) => {
+    const c = document.createElement('span'); c.className = 'chip';
+    const sw = document.createElement('i'); sw.className = 'sw'; sw.style.background = hex(k.r, k.g, k.b);
+    const t = document.createElement('span'); t.textContent = hex(k.r, k.g, k.b);
+    const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Hapus warna ' + hex(k.r, k.g, k.b));
+    x.onclick = () => { setKeys(S.keys.filter((_, j) => j !== i)); changed(true); };
+    c.append(sw, t, x); return c;
+  }));
+}
+$('#redetect').onclick = () => { const det = Core.detectBackground(S.frames, S.W, S.H); setKeys(det.keys); S.detTol = det.tol; if (S.set.mode !== 'plate') S.set.tol = det.tol; syncControls(); changed(true); toast(det.keys.length ? `Terdeteksi ${det.keys.length} warna latar.` : 'Tidak ada warna latar dominan di tepi gambar.'); };
+$('#pick').onclick = () => setTool(S.tool === 'pick' ? 'view' : 'pick');
+
+/* ---------- settings ---------- */
+const MODE_HINT = {
+  flood: 'Menghapus latar yang tersambung ke tepi gambar. Warna serupa di dalam subjek, misalnya mata putih, tetap aman.',
+  global: 'Menghapus semua piksel yang mirip warna latar, termasuk yang terkurung di dalam subjek (celah di antara lengan, lubang huruf).',
+  plate: 'Untuk GIF dari video dengan kamera diam: latar dihitung dari median semua frame, lalu bagian yang bergerak dipertahankan.',
+};
+const fmtVal = {
+  tol: v => String(v), edge: v => v ? v + ' px' : 'tajam', shift: v => v > 0 ? `+${v} px (melebar)` : v < 0 ? `−${-v} px (menyusut)` : '0',
+  feather: v => v ? nf1.format(v) + ' px' : 'mati', minIsland: v => v ? `< ${v} px` : 'mati', minHole: v => v ? `< ${v} px` : 'mati',
+  sharpen: v => v ? v + '%' : 'mati', denoise: v => v ? v + '%' : 'mati',
+};
+function syncControls() {
+  const s = S.set;
+  for (const el of $$('[data-k]')) { const k = el.dataset.k; if (el.type === 'checkbox') el.checked = !!s[k]; else el.value = s[k]; const o = $('#' + k + 'V'); if (o) o.textContent = fmtVal[k](+el.value); }
+  $$('input[name=mode]').forEach(r => r.checked = r.value === s.mode);
+  $$('input[name=scale]').forEach(r => r.checked = +r.value === s.scale);
+  $('#modeHint').textContent = MODE_HINT[s.mode];
+  $('#keyBox').hidden = s.mode === 'plate';
+  $('#scaleV').textContent = `${Math.round(S.W * s.scale)}×${Math.round(S.H * s.scale)} px`;
+  $$('[data-px]').forEach(el => { el.classList.toggle('off', s.pixel); el.querySelectorAll('input').forEach(i => i.disabled = s.pixel); });
+}
+let chT = 0;
+function changed(now) {
+  clearTimeout(chT);
+  const run = () => { invalidate(); draw(); };
+  if (now) run(); else chT = setTimeout(run, 90);
+}
+for (const el of $$('[data-k]')) el.addEventListener('input', () => {
+  const k = el.dataset.k; S.set[k] = el.type === 'checkbox' ? el.checked : +el.value;
+  const o = $('#' + k + 'V'); if (o) o.textContent = fmtVal[k](+el.value);
+  if (k === 'pixel') syncControls();
+  changed(el.type === 'checkbox');
+});
+$$('input[name=mode]').forEach(r => r.addEventListener('change', () => {
+  const was = S.set.mode; S.set.mode = r.value;
+  if (r.value === 'plate' && was !== 'plate') { S.set.tol = 14; if (!S.set.minHole) S.set.minHole = 40; S.set.minIsland = Math.max(S.set.minIsland, 24); }
+  if (was === 'plate' && r.value !== 'plate') S.set.tol = S.detTol || 12;
+  if (r.value === 'plate' && S.frames.length < 3) toast('Latar statis paling akurat untuk GIF dengan banyak frame dan subjek yang bergerak.');
+  syncControls(); changed(true);
+}));
+$$('input[name=scale]').forEach(r => r.addEventListener('change', () => { S.set.scale = +r.value; syncControls(); changed(true); }));
+$('#reset').onclick = () => { autoSettings(false); changed(true); toast('Pengaturan dikembalikan ke hasil deteksi otomatis.'); };
+
+/* ---------- processing ---------- */
+function ensurePlate() { if (!S.plate) S.plate = Core.computePlate(S.frames, S.W, S.H); return S.plate; }
+function ovFor(i) {
+  const g = S.ovG, f = S.ovF.get(i);
+  if (!f) return g; if (!g) return f;
+  const m = g.slice(); for (let p = 0; p < m.length; p++) if (f[p]) m[p] = f[p]; return m;
+}
+function proc(i) {
+  const r = Core.processFrame(S.frames[i].rgba, S.W, S.H, S.set, { keys: S.keys, cache: S.keyCache, plate: S.set.mode === 'plate' ? ensurePlate() : null, ov: ovFor(i) });
+  return new ImageData(r.data, r.w, r.h);
+}
+const outOf = i => S.cache[i] || (S.cache[i] = proc(i));
+function invalidate(i) {
+  if (i === undefined) S.cache = new Array(S.frames.length).fill(null);
+  else S.cache[i] = null;
+  markTimeline(); pump();
+}
+let pumping = false;
+async function pump() {
+  if (pumping) return; pumping = true;
+  try {
+    let t = performance.now();
+    for (;;) {
+      const n = S.frames.length; let i = -1;
+      for (let k = 0; k < n; k++) { const j = (S.cur + k) % n; if (!S.cache[j]) { i = j; break; } }
+      if (i < 0) break;
+      S.cache[i] = proc(i);
+      tlSeg[i]?.classList.add('ready');
+      if (performance.now() - t > 28) { showReady(); await sleep(0); t = performance.now(); }
+    }
+  } catch (e) { console.error(e); alertMsg('Pemrosesan gagal: ' + e.message); }
+  finally { pumping = false; showReady(); }
+}
+function showReady() {
+  const n = S.frames.length, r = S.cache.filter(Boolean).length;
+  pill(r === n ? (n > 1 ? `Siap · ${n} frame diproses` : 'Siap') : `Memproses ${r}/${n} frame…`);
+}
+
+/* ---------- timeline & drawing ---------- */
+let tlSeg = [];
+function buildTimeline() {
+  const tl = $('#timeline');
+  tl.replaceChildren(...S.frames.map((f, i) => { const b = document.createElement('button'); b.type = 'button'; b.style.flexGrow = f.ms; b.title = `Frame ${i + 1}: ${f.ms} ms`; b.setAttribute('aria-label', b.title); b.onclick = () => seek(i); return b; }));
+  tlSeg = [...tl.children];
+  $('#scrub').max = Math.max(0, S.frames.length - 1);
+}
+function markTimeline() { tlSeg.forEach((b, i) => b.classList.toggle('ready', !!S.cache[i])); }
+let lastOn = -1;
+function draw() {
+  if (!S.frames.length) return;
+  const i = S.cur, f = S.frames[i];
+  cxB.putImageData(new ImageData(f.rgba, S.W, S.H), 0, 0);
+  let o; try { o = outOf(i); } catch (e) { console.error(e); alertMsg('Pemrosesan gagal: ' + e.message); return; }
+  if (cvA.width !== o.width || cvA.height !== o.height) { cvA.width = o.width; cvA.height = o.height; }
+  cxA.putImageData(o, 0, 0);
+  tlSeg[i]?.classList.add('ready');
+  $('#flabel').textContent = `Frame ${i + 1}/${S.frames.length} · ${f.ms} ms`;
+  $('#scrub').value = i;
+  if (lastOn !== i) { tlSeg[lastOn]?.classList.remove('on'); tlSeg[i]?.classList.add('on'); lastOn = i; }
+  if (!cvO.hidden) drawOverlay();
+}
+function seek(i) { S.cur = (i + S.frames.length) % S.frames.length; S.acc = 0; draw(); }
+function setPlaying(p) {
+  S.playing = p;
+  $('#play').setAttribute('aria-label', p ? 'Jeda' : 'Putar');
+  $('#playIcon').setAttribute('d', p ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M7 4v16l13-8z');
+}
+$('#play').onclick = () => setPlaying(!S.playing);
+$('#prev').onclick = () => { setPlaying(false); seek(S.cur - 1); };
+$('#next').onclick = () => { setPlaying(false); seek(S.cur + 1); };
+$('#scrub').addEventListener('input', e => { setPlaying(false); seek(+e.target.value); });
+let lastT = 0;
+function tick(t) {
+  const dt = lastT ? Math.min(250, t - lastT) : 0; lastT = t;
+  if (S.playing && S.frames.length > 1 && !document.hidden) {
+    S.acc += dt; let moved = false, guard = 0;
+    while (S.acc >= S.frames[S.cur].ms && guard++ < 20) { S.acc -= S.frames[S.cur].ms; S.cur = (S.cur + 1) % S.frames.length; moved = true; }
+    if (guard >= 20) S.acc = 0;
+    if (moved) draw();
+  }
+  requestAnimationFrame(tick);
+}
+
+/* ---------- view: layout, zoom, pan, split ---------- */
+function layout() {
+  stage.dataset.mode = S.view.mode;
+  const r = paneB.getBoundingClientRect();
+  if (!r.width || !S.W) return;
+  const fit = Math.min((r.width - 16) / S.W, (r.height - 16) / S.H);
+  const z = S.view.zoom === 'fit' ? fit : +S.view.zoom; S.view.z = z;
+  const w = S.W * z, h = S.H * z;
+  const mx = Math.max(0, (w - r.width) / 2 + 24), my = Math.max(0, (h - r.height) / 2 + 24);
+  S.view.px = Math.max(-mx, Math.min(mx, S.view.px)); S.view.py = Math.max(-my, Math.min(my, S.view.py));
+  const left = (r.width - w) / 2 + S.view.px, top = (r.height - h) / 2 + S.view.py;
+  for (const c of [cvB, cvA, cvO]) Object.assign(c.style, { width: w + 'px', height: h + 'px', left: left + 'px', top: top + 'px' });
+  stage.classList.toggle('pix', z >= 2);
+  stage.classList.toggle('panning', S.tool === 'view' && (w > r.width || h > r.height));
+  paneA.style.clipPath = S.view.mode === 'slider' ? `inset(0 ${(1 - S.view.split) * 100}% 0 0)` : '';
+  $('#divider').style.left = S.view.split * 100 + '%';
+}
+const ro = new ResizeObserver(() => layout()); ro.observe(stage);
+$$('input[name=vmode]').forEach(r => r.addEventListener('change', () => { S.view.mode = r.value; layout(); }));
+$$('input[name=zoom]').forEach(r => r.addEventListener('change', () => { S.view.zoom = r.value; S.view.px = S.view.py = 0; layout(); }));
+function setBg(v) { stage.dataset.bg = v; save('pvbg', v); }
+$$('input[name=vbg]').forEach(r => r.addEventListener('change', () => setBg(r.value)));
+$('#pvColor').addEventListener('input', e => { stage.style.setProperty('--pv', e.target.value); $('#pvSw').style.background = e.target.value; $$('input[name=vbg]').forEach(r => r.checked = r.value === 'color'); setBg('color'); });
+
+function setTool(t) {
+  S.tool = t;
+  $$('input[name=tool]').forEach(r => r.checked = r.value === t);
+  $('#pick').setAttribute('aria-pressed', t === 'pick');
+  $('#pick').textContent = t === 'pick' ? 'Klik latar di pratinjau…' : 'Ambil warna dari gambar';
+  const brush = t === 'keep' || t === 'remove' || t === 'erase';
+  stage.classList.toggle('tool', brush || t === 'pick');
+  cvO.hidden = !brush;
+  if (brush) drawOverlay();
+  $('#cursor').style.display = 'none';
+  layout();
+}
+$$('input[name=tool]').forEach(r => r.addEventListener('change', () => setTool(r.value)));
+$('#brush').addEventListener('input', e => { S.brush = +e.target.value; $('#brushV').textContent = S.brush + ' px'; });
+$$('input[name=scope]').forEach(r => r.addEventListener('change', () => { S.scope = r.value; }));
+
+function toImg(e, cv) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * S.W, y: (e.clientY - r.top) / r.height * S.H }; }
+let drag = null;
+stage.addEventListener('pointerdown', e => {
+  if (!S.frames.length || e.button > 0) return;
+  const pane = e.target.closest('.pane'), cv = pane === paneA ? cvB : cvA, pt = toImg(e, cv);
+  if (e.target.closest('#grip')) drag = { type: 'split' };
+  else if (S.tool === 'pick') { pickAt(pt); return; }
+  else if (cvO.hidden === false) { if (S.exporting) return; beginStroke(pt); drag = { type: 'brush', cv, last: pt }; }
+  else if (stage.classList.contains('panning')) drag = { type: 'pan', x: e.clientX, y: e.clientY, px: S.view.px, py: S.view.py };
+  else if (S.view.mode === 'slider') { drag = { type: 'split' }; setSplit(e); }
+  if (drag) { stage.setPointerCapture(e.pointerId); e.preventDefault(); }
+});
+stage.addEventListener('pointermove', e => {
+  if (!cvO.hidden) moveCursor(e);
+  if (!drag) return;
+  if (drag.type === 'split') setSplit(e);
+  else if (drag.type === 'pan') { S.view.px = drag.px + e.clientX - drag.x; S.view.py = drag.py + e.clientY - drag.y; layout(); }
+  else if (drag.type === 'brush') { const pt = toImg(e, drag.cv); strokeTo(drag.last, pt); drag.last = pt; }
+});
+const endDrag = () => { if (drag && drag.type === 'brush') endStroke(); drag = null; };
+stage.addEventListener('pointerup', endDrag); stage.addEventListener('pointercancel', endDrag);
+stage.addEventListener('pointerleave', () => { $('#cursor').style.display = 'none'; });
+function setSplit(e) { const r = stage.getBoundingClientRect(); S.view.split = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); layout(); }
+function moveCursor(e) {
+  const c = $('#cursor'), r = stage.getBoundingClientRect(), d = S.brush * S.view.z;
+  Object.assign(c.style, { display: 'block', left: e.clientX - r.left + 'px', top: e.clientY - r.top + 'px', width: d + 'px', height: d + 'px', borderColor: S.tool === 'keep' ? '#2f7bff' : S.tool === 'remove' ? '#ff2e7e' : '#fff' });
+}
+$('#grip').addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { S.view.split = Math.max(0, Math.min(1, S.view.split + (e.key === 'ArrowLeft' ? -0.05 : 0.05))); layout(); e.preventDefault(); e.stopPropagation(); } });
+stage.addEventListener('keydown', e => {
+  if (e.key === ' ') { setPlaying(!S.playing); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft') { setPlaying(false); seek(S.cur - 1); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { setPlaying(false); seek(S.cur + 1); e.preventDefault(); }
+});
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) { if (S.undo.length) { doUndo(); e.preventDefault(); } } });
+
+function pickAt(pt) {
+  const x = Math.floor(pt.x), y = Math.floor(pt.y);
+  if (x < 0 || y < 0 || x >= S.W || y >= S.H) return;
+  const o = (y * S.W + x) * 4, f = S.frames[S.cur].rgba;
+  if (f[o + 3] < 128) { toast('Piksel ini sudah transparan.'); return; }
+  const c = { r: f[o], g: f[o + 1], b: f[o + 2] }, L = Core.lab(c.r, c.g, c.b);
+  if (S.keys.some(k => Core.deltaE(Core.lab(k.r, k.g, k.b), L) < 3)) { toast('Warna ini sudah ada di daftar.'); setTool('view'); return; }
+  if (S.keys.length >= 6) { toast('Maksimal 6 warna latar. Hapus salah satu dulu.'); setTool('view'); return; }
+  setKeys([...S.keys, c]);
+  if (S.set.mode === 'plate') { S.set.mode = 'flood'; S.set.tol = Math.min(S.set.tol, 14); syncControls(); toast(`Warna ${hex(c.r, c.g, c.b)} ditambahkan. Metode diganti ke Warna tepi.`); }
+  else toast(`Warna ${hex(c.r, c.g, c.b)} ditambahkan.`);
+  setTool('view'); changed(true);
+}
+
+/* ---------- manual brush ---------- */
+function target() {
+  const N = S.W * S.H;
+  if (S.scope === 'all') return S.ovG || (S.ovG = new Uint8Array(N));
+  let f = S.ovF.get(S.cur); if (!f) { f = new Uint8Array(N); S.ovF.set(S.cur, f); } return f;
+}
+let strokeArr = null, ovRaf = 0;
+function beginStroke(pt) {
+  strokeArr = target();
+  S.undo.push({ scope: S.scope === 'all' ? 'all' : S.cur, prev: strokeArr.slice() }); if (S.undo.length > 30) S.undo.shift();
+  stamp(pt.x, pt.y);
+}
+function stamp(x, y) {
+  const r = S.brush / 2, v = S.tool === 'keep' ? 1 : S.tool === 'remove' ? 2 : 0, W = S.W, H = S.H;
+  for (let yy = Math.max(0, Math.floor(y - r)); yy <= Math.min(H - 1, Math.ceil(y + r)); yy++)
+    for (let xx = Math.max(0, Math.floor(x - r)); xx <= Math.min(W - 1, Math.ceil(x + r)); xx++)
+      if ((xx + 0.5 - x) ** 2 + (yy + 0.5 - y) ** 2 <= r * r) strokeArr[yy * W + xx] = v;
+  if (!ovRaf) ovRaf = requestAnimationFrame(() => { ovRaf = 0; drawOverlay(); });
+}
+function strokeTo(a, b) { const d = Math.hypot(b.x - a.x, b.y - a.y), st = Math.max(1, S.brush / 4), n = Math.ceil(d / st); for (let i = 1; i <= n; i++) stamp(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n); }
+function endStroke() { if (S.scope === 'all') invalidate(); else invalidate(S.cur); draw(); updUndo(); strokeArr = null; }
+function drawOverlay() {
+  const ov = ovFor(S.cur), img = cxO.createImageData(S.W, S.H), d = img.data;
+  if (ov) for (let p = 0; p < ov.length; p++) { const v = ov[p]; if (!v) continue; const o = p * 4; if (v === 1) { d[o] = 47; d[o + 1] = 123; d[o + 2] = 255; } else { d[o] = 255; d[o + 1] = 46; d[o + 2] = 126; } d[o + 3] = 120; }
+  cxO.putImageData(img, 0, 0);
+}
+function doUndo() {
+  const u = S.undo.pop(); if (!u) return;
+  if (u.scope === 'all') { S.ovG = u.prev; invalidate(); } else { S.ovF.set(u.scope, u.prev); invalidate(u.scope); }
+  draw(); updUndo();
+}
+function updUndo() { $('#undo').disabled = !S.undo.length; $('#clearOv').disabled = !S.ovG && !S.ovF.size; }
+$('#undo').onclick = doUndo;
+$('#clearOv').onclick = () => { S.ovG = null; S.ovF = new Map(); S.undo = []; invalidate(); draw(); updUndo(); toast('Semua coretan dihapus.'); };
+
+/* ---------- export ---------- */
+const store = (() => { try { return window.localStorage; } catch { return null; } })();
+function save(k, v) { try { store && store.setItem('gifbg.' + k, JSON.stringify(v)); } catch {} }
+function load(k, d) { try { const v = store && store.getItem('gifbg.' + k); return v ? JSON.parse(v) : d; } catch { return d; } }
+const FMT = {
+  gif: { label: 'GIF', note: 'Didukung di mana saja. Durasi tiap frame dan loop asli disalin persis. Transparansinya hanya penuh atau tidak sama sekali.' },
+  webp: { label: 'WebP', note: 'Transparansi penuh dengan tepi semi-transparan yang halus, dan biasanya lebih kecil dari GIF. Didukung di semua browser modern.' },
+  webm: { label: 'WebM', note: 'Video VP9 dengan kanal alfa: transparan di Chrome, Edge, dan Firefox. Cocok untuk web dan editor video.' },
+  mp4: { label: 'MP4', note: 'H.264, paling kompatibel untuk media sosial dan pemutar video. MP4 tidak mendukung transparansi, jadi latar diganti warna pilihan Anda.' },
+};
+const cap = { webp: false, video: 'VideoEncoder' in window };
+let fmt = 'gif';
+function setFmt(f) {
+  if ((f === 'webp' && !cap.webp) || ((f === 'webm' || f === 'mp4') && !cap.video)) f = 'gif';
+  fmt = f; save('fmt', f);
+  $$('input[name=fmt]').forEach(r => r.checked = r.value === f);
+  $$('.opts').forEach(o => o.hidden = !(o.dataset.f === f || (o.dataset.f === 'video' && (f === 'webm' || f === 'mp4'))));
+  $('#vBgRow').hidden = f === 'webm' && $('#vAlpha').checked;
+  $('#fmtNote').textContent = FMT[f].note;
+  $('#go').textContent = 'Ekspor ' + FMT[f].label;
+}
+$$('input[name=fmt]').forEach(r => r.addEventListener('change', () => setFmt(r.value)));
+$('#vAlpha').addEventListener('change', () => setFmt(fmt));
+$('#gMatte').addEventListener('change', e => { $('#gMatteRow').hidden = !e.target.checked; });
+const thrTxt = () => { $('#gThrV').textContent = Math.round(+$('#gThr').value / 255 * 100) + '% opasitas'; };
+$('#gThr').addEventListener('input', thrTxt); thrTxt();
+const wqTxt = () => { const v = +$('#wQ').value; $('#wQV').textContent = v >= 100 ? 'lossless' : String(v); };
+$('#wQ').addEventListener('input', wqTxt); wqTxt();
+const SW = [['#ffffff', 'Putih'], ['#000000', 'Hitam'], ['#00b140', 'Hijau chroma'], ['#0047bb', 'Biru chroma']];
+$('#vSw').replaceChildren(...SW.map(([c, n]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'swb'; b.style.background = c; b.title = n; b.setAttribute('aria-label', n); b.onclick = () => { $('#vBg').value = c; markSw(); }; return b; }));
+const markSw = () => $$('#vSw .swb').forEach((b, i) => b.setAttribute('aria-pressed', SW[i][0] === $('#vBg').value));
+$('#vBg').addEventListener('input', markSw); markSw();
+
+function progress(frac, txt) { $('#prog').hidden = false; $('#progBar').style.width = Math.round(frac * 100) + '%'; $('#progTxt').textContent = txt; }
+let tok = null;
+$('#cancel').onclick = () => { if (tok) tok.cancel = true; };
+const check = t => { if (t.cancel) throw new Error('CANCEL'); };
+function baseName() { const b = (S.name || 'animasi').replace(/\.[a-z0-9]+$/i, '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); return (b || 'animasi') + '-nobg'; }
+
+$('#go').onclick = async () => {
+  if (S.exporting || !S.frames.length) return;
+  S.exporting = true; tok = { cancel: false }; const t = tok;
+  $('#go').disabled = true; $('#cancel').hidden = false; $('#side').inert = true; $('#file').disabled = true;
+  const n = S.frames.length;
+  try {
+    const outs = [];
+    for (let i = 0; i < n; i++) { outs.push(outOf(i)); progress(0.3 * (i + 1) / n, `Memproses frame ${i + 1}/${n}`); if (i % 2) await sleep(0); check(t); }
+    const w = outs[0].width, h = outs[0].height;
+    let res;
+    if (fmt === 'gif') res = await exportGIF(outs, w, h, t);
+    else if (fmt === 'webp') res = await exportWebP(outs, w, h, t);
+    else res = await exportVideo(outs, w, h, t, fmt);
+    progress(1, 'Selesai');
+    showResult(res);
+  } catch (e) {
+    if (e.message === 'CANCEL') { toast('Ekspor dibatalkan.'); }
+    else { console.error(e); showFail(exportErr(e)); }
+  } finally {
+    S.exporting = false; $('#go').disabled = false; $('#cancel').hidden = true; $('#side').inert = false; $('#file').disabled = false;
+    setTimeout(() => { if (!S.exporting) $('#prog').hidden = true; }, 900);
+  }
+};
+function exportErr(e) {
+  const m = String(e && e.message || e);
+  if (m === 'MB_LOAD') return 'Modul video tidak bisa dimuat (perlu koneksi ke cdn.jsdelivr.net). Coba lagi, atau ekspor ke GIF atau WebP yang bekerja tanpa koneksi.';
+  if (m === 'NO_CODEC') return 'Browser ini tidak punya encoder video yang cocok untuk format ini. Coba Chrome atau Edge versi terbaru, atau pilih format lain.';
+  if (m === 'NO_WEBP') return 'Browser ini belum bisa membuat WebP. Gunakan Chrome, Edge, atau Firefox, atau pilih GIF/WebM.';
+  return 'Ekspor gagal: ' + m;
+}
+
+async function exportGIF(outs, w, h, t) {
+  const thr = +$('#gThr').value, matte = $('#gMatte').checked ? unhex($('#gMatteC').value) : null;
+  const frames = outs.map((o, i) => ({ rgba: o.data, delay: S.frames[i].delay }));
+  const bytes = await Core.encodeGIF(frames, w, h, { loop: S.loop, colors: +$('#gColors').value, dither: $('#gDither').checked, thr, matte, palette: $('input[name=gPal]:checked').value },
+    async (k, n) => { progress(0.3 + 0.6 * k / n, `Mengode GIF ${k}/${n}`); check(t); await sleep(0); });
+  progress(0.95, 'Memeriksa hasil…'); await sleep(0);
+  const d = Core.decodeGIF(bytes); let bad = 0;
+  if (d.frames.length === outs.length) d.frames.forEach((f, i) => { const s = outs[i].data; for (let p = 3; p < s.length; p += 4) if ((s[p] >= thr) !== (f.rgba[p] === 255)) bad++; });
+  const okN = d.frames.length === outs.length, okD = okN && d.frames.every((f, i) => f.delay === S.frames[i].delay), okL = d.loop === S.loop;
+  const okAll = okN && okD && okL && bad === 0;
+  return { blob: new Blob([bytes], { type: 'image/gif' }), ext: 'gif', w, h, frames: d.frames.length, ms: d.frames.reduce((s, f) => s + f.ms, 0), loop: loopTxt(d.loop),
+    ok: okAll, check: okAll ? `Diperiksa ulang: ${d.frames.length} frame, durasi tiap frame, loop, dan transparansi sama persis dengan pratinjau.` : `Ada selisih: frame ${d.frames.length}/${outs.length}, durasi ${okD ? 'cocok' : 'berbeda'}, loop ${okL ? 'cocok' : 'berbeda'}, ${bad} piksel transparansi berbeda.` };
+}
+async function webpSupported() {
+  const c = document.createElement('canvas'); c.width = c.height = 2;
+  const b = await new Promise(r => c.toBlob(r, 'image/webp', 0.8)).catch(() => null);
+  return !!b && b.type === 'image/webp';
+}
+async function exportWebP(outs, w, h, t) {
+  const q = +$('#wQ').value / 100, cv = document.createElement('canvas');
+  const cx = cv.getContext('2d'); const stills = []; let lossless = 0;
+  for (let i = 0; i < outs.length; i++) {
+    const d = outs[i].data; let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) { x0 = y0 = 0; x1 = y1 = 0; }
+    x0 &= ~1; y0 &= ~1;
+    const fw = x1 - x0 + 1, fh = y1 - y0 + 1;
+    cv.width = fw; cv.height = fh;
+    cx.putImageData(outs[i], -x0, -y0, x0, y0, fw, fh);
+    const enc = qq => new Promise(r => cv.toBlob(r, 'image/webp', qq));
+    let b = await enc(q);
+    if (!b || b.type !== 'image/webp') throw new Error('NO_WEBP');
+    if (q < 1) { const l = await enc(1); if (l && l.type === 'image/webp' && l.size < b.size) { b = l; lossless++; } } else lossless++;
+    stills.push({ bytes: new Uint8Array(await b.arrayBuffer()), x: x0, y: y0, w: fw, h: fh });
+    progress(0.3 + 0.6 * (i + 1) / outs.length, `Mengode WebP ${i + 1}/${outs.length}`); check(t);
+  }
+  const loopW = S.loop === null ? 1 : S.loop === 0 ? 0 : Math.min(65535, S.loop + 1);
+  const bytes = Core.muxWebP(stills, w, h, outs.map((_, i) => S.frames[i].ms), loopW);
+  progress(0.95, 'Memeriksa hasil…');
+  const info = Core.inspectWebP(bytes);
+  let decN = info.frames, bad = 0;
+  if ('ImageDecoder' in window) {
+    try {
+      const dec = new ImageDecoder({ data: bytes, type: 'image/webp' }); await dec.completed; await dec.tracks.ready; decN = dec.tracks.selectedTrack.frameCount;
+      const vc = document.createElement('canvas'); vc.width = w; vc.height = h; const vx = vc.getContext('2d', { willReadFrequently: true });
+      for (let i = 0; i < Math.min(decN, outs.length); i++) {
+        const { image } = await dec.decode({ frameIndex: i }); vx.clearRect(0, 0, w, h); vx.drawImage(image, 0, 0); image.close();
+        const a = vx.getImageData(0, 0, w, h).data, s = outs[i].data;
+        for (let p = 3; p < a.length; p += 4) if (Math.abs(a[p] - s[p]) > 64) bad++;
+        check(t);
+      }
+      dec.close();
+    } catch (e) { if (e.message === 'CANCEL') throw e; console.warn(e); decN = -1; }
+  }
+  const okA = bad <= outs.length * w * h * 0.002;
+  const okD = info.durs.every((d, i) => d === S.frames[i].ms), okAll = info.sizeOk && info.frames === outs.length && decN === outs.length && okD && okA;
+  return { blob: new Blob([bytes], { type: 'image/webp' }), ext: 'webp', w, h, frames: info.frames, ms: info.durs.reduce((s, d) => s + d, 0), loop: loopTxt(S.loop),
+    ok: okAll, codec: lossless === outs.length ? 'lossless' : lossless ? `campuran (${lossless} lossless)` : 'lossy', check: okAll ? `Diperiksa ulang: ${info.frames} frame dibaca kembali oleh browser; transparansi, durasi tiap frame, dan loop sesuai aslinya.` : `Ada selisih: ${info.frames} frame ditulis, ${decN} terbaca, durasi ${okD ? 'cocok' : 'berbeda'}, ${bad} piksel transparansi berbeda.` };
+}
+let MBp = null;
+const loadMB = () => MBp || (MBp = import(MB_URL).catch(e => { MBp = null; console.error(e); throw new Error('MB_LOAD'); }));
+async function exportVideo(outs, w0, h0, t, kind) {
+  progress(0.3, 'Memuat modul video…');
+  const MB = await loadMB(); check(t);
+  const w = w0 + (w0 & 1), h = h0 + (h0 & 1);
+  const quality = { medium: MB.QUALITY_MEDIUM, high: MB.QUALITY_HIGH, vhigh: MB.QUALITY_VERY_HIGH }[$('#vQ').value];
+  let alpha = kind === 'webm' && $('#vAlpha').checked, codec = null, note = '';
+  const cands = kind === 'mp4' ? ['avc', 'hevc', 'vp9', 'av1'] : ['vp9', 'vp8', 'av1'];
+  const find = async a => { for (const c of cands) if (await MB.canEncodeVideo(c, { width: w, height: h, quality, ...(a ? { alpha: 'keep' } : {}) }).catch(() => false)) return c; return null; };
+  codec = await find(alpha);
+  if (!codec && alpha) { codec = await find(false); if (codec) { alpha = false; note = ' Browser ini tidak bisa menyimpan alfa di WebM, jadi latar diisi warna pilihan.'; } }
+  if (!codec) throw new Error('NO_CODEC');
+  const bg = $('#vBg').value, reps = +$('#vRep').value;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d', { alpha: true });
+  const tmp = document.createElement('canvas'); tmp.width = w0; tmp.height = h0; const tx = tmp.getContext('2d');
+  const output = new MB.Output({ format: kind === 'mp4' ? new MB.Mp4OutputFormat({ fastStart: 'in-memory' }) : new MB.WebMOutputFormat(), target: new MB.BufferTarget() });
+  const src = new MB.CanvasSource(cv, { codec, quality, alpha: alpha ? 'keep' : 'discard', keyFrameInterval: 2 });
+  output.addVideoTrack(src);
+  await output.start();
+  let ts = 0; const total = outs.length * reps; let k = 0;
+  try {
+    for (let r = 0; r < reps; r++) for (let i = 0; i < outs.length; i++) {
+      cx.clearRect(0, 0, w, h);
+      if (!alpha) { cx.fillStyle = bg; cx.fillRect(0, 0, w, h); }
+      tx.putImageData(outs[i], 0, 0); cx.drawImage(tmp, 0, 0);
+      const dur = S.frames[i].ms / 1000;
+      await src.add(ts, dur); ts += dur; k++;
+      progress(0.3 + 0.6 * k / total, `Mengode ${kind.toUpperCase()} ${k}/${total}`);
+      check(t);
+    }
+    await output.finalize();
+  } catch (e) { try { await output.cancel(); } catch {} throw e; }
+  const buf = output.target.buffer;
+  progress(0.95, 'Memeriksa hasil…');
+  let pkts = -1, dur = -1;
+  try {
+    const input = new MB.Input({ source: new MB.BufferSource(buf), formats: MB.ALL_FORMATS });
+    const vt = await input.getPrimaryVideoTrack();
+    pkts = (await vt.computePacketStats()).packetCount; dur = await input.computeDuration();
+  } catch (e) { console.warn(e); }
+  const expMs = S.frames.reduce((s, f) => s + f.ms, 0) * reps;
+  const okAll = pkts === total && Math.abs(dur * 1000 - expMs) < 2;
+  const cname = { avc: 'H.264', hevc: 'HEVC', vp9: 'VP9', vp8: 'VP8', av1: 'AV1' }[codec];
+  return { blob: new Blob([buf], { type: kind === 'mp4' ? 'video/mp4' : 'video/webm' }), ext: kind, w, h, frames: total, ms: expMs, loop: reps > 1 ? `diputar ${reps}×` : 'sekali putar',
+    ok: okAll, codec: cname + (alpha ? ' + alfa' : ''),
+    check: (okAll ? `Diperiksa ulang: ${total} frame video, durasi ${fmtSec(expMs)} sama dengan aslinya${reps > 1 ? ` × ${reps}` : ''}. Codec ${cname}${alpha ? ' dengan alfa' : ''}.` : `Ada selisih: ${pkts} dari ${total} frame, durasi ${dur >= 0 ? fmtSec(dur * 1000) : 'tidak terbaca'} (harusnya ${fmtSec(expMs)}).`) + note };
+}
+
+let resURL = null;
+function showResult(r) {
+  if (resURL) URL.revokeObjectURL(resURL);
+  resURL = URL.createObjectURL(r.blob);
+  const box = $('#result'); box.replaceChildren();
+  const pv = document.createElement('div'); pv.className = 'rprev';
+  const media = r.ext === 'mp4' || r.ext === 'webm' ? Object.assign(document.createElement('video'), { src: resURL, autoplay: true, loop: true, muted: true, playsInline: true, controls: true }) : Object.assign(document.createElement('img'), { src: resURL, alt: 'Hasil ekspor' });
+  pv.append(media);
+  const stats = document.createElement('div'); stats.className = 'stats';
+  const pct = Math.round((r.blob.size / S.size - 1) * 100);
+  const rows = [['Ukuran', fmtBytes(r.blob.size)], ['Dibanding asli', (pct > 0 ? '+' : pct < 0 ? '−' : '') + Math.abs(pct) + '%'], ['Dimensi', `${r.w}×${r.h}`], ['Frame', String(r.frames)], ['Durasi', fmtSec(r.ms)], ['Putaran', r.loop]];
+  if (r.codec) rows.push([r.ext === 'webp' ? 'Kompresi' : 'Codec', r.codec]);
+  stats.replaceChildren(...rows.map(([k, v]) => { const d = document.createElement('div'); const s = document.createElement('small'); s.textContent = k; const b = document.createElement('b'); b.textContent = v; d.append(s, b); return d; }));
+  const v = document.createElement('p'); v.className = 'verify' + (r.ok ? '' : ' bad');
+  const ic = document.createElement('i'); ic.textContent = r.ok ? '✓' : '!'; const tx = document.createElement('span'); tx.textContent = r.check; v.append(ic, tx);
+  const name = baseName() + '.' + r.ext;
+  const row = document.createElement('div'); row.className = 'exrow'; row.style.marginTop = '0';
+  const btn = document.createElement('button'); btn.className = 'btn pri'; btn.type = 'button'; btn.textContent = `Unduh ${name}`;
+  btn.onclick = () => saveFile(name, r.blob);
+  row.append(btn);
+  box.append(pv, stats, v, row);
+}
+function showFail(msg) {
+  const box = $('#result'); box.replaceChildren();
+  const p = document.createElement('p'); p.className = 'verify bad'; const i = document.createElement('i'); i.textContent = '!'; const s = document.createElement('span'); s.textContent = msg; p.append(i, s); box.append(p);
+}
+const dlP = window.claude && typeof window.claude.use === 'function' ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null);
+async function saveFile(name, blob) {
+  const dl = await dlP;
+  if (dl) {
+    try { await dl.save({ filename: name, data: blob }); toast('File disimpan: ' + name); }
+    catch (e) {
+      const c = e && e.code;
+      if (c === 'declined') toast('Unduhan dibatalkan.');
+      else if (c === 'rate_limited') toast('Masih ada konfirmasi yang terbuka. Coba lagi sebentar lagi.');
+      else if (c === 'host_unavailable') toast('Aplikasi ini tidak bisa menyimpan file. Buka halaman ini di browser atau komputer.');
+      else toast('Unduhan tidak tersedia di tampilan ini' + (c ? ` (${c})` : '') + '.');
+    }
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+/* ---------- sample animation ---------- */
+async function makeSample() {
+  const W = 240, H = 220, N = 16, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d', { willReadFrequently: true }); const frames = [];
+  const star = (x, y, r, rot, col) => { c.save(); c.translate(x, y); c.rotate(rot); c.beginPath(); for (let i = 0; i < 8; i++) { const rr = i % 2 ? r * 0.38 : r, a = i * Math.PI / 4; c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } c.closePath(); c.fillStyle = col; c.fill(); c.restore(); };
+  for (let k = 0; k < N; k++) {
+    const t = k / N, hop = Math.abs(Math.sin(t * Math.PI)), sq = 1 - 0.14 * Math.max(0, 1 - hop * 4);
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, H);
+    const cx = 120, cy = 150 - hop * 58, rx = 58 / sq * 0.96, ry = 52 * sq;
+    c.lineWidth = 6; c.strokeStyle = '#2a1a12';
+    c.beginPath(); c.ellipse(cx - 20, cy - ry + 4, 9, 20, -0.4, 0, 7); c.fillStyle = '#ff8a3d'; c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(cx + 20, cy - ry + 4, 9, 20, 0.4, 0, 7); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(cx, cy, rx, ry, 0, 0, 7); c.fillStyle = '#ff8a3d'; c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(cx, cy + ry * 0.35, rx * 0.55, ry * 0.45, 0, 0, 7); c.fillStyle = '#ffd3a6'; c.fill();
+    for (const s of [-1, 1]) {
+      c.beginPath(); c.arc(cx + s * 21, cy - 10, 12, 0, 7); c.fillStyle = '#ffffff'; c.fill(); c.lineWidth = 3; c.stroke();
+      c.beginPath(); c.arc(cx + s * 21 + 3, cy - 8, 5.5, 0, 7); c.fillStyle = '#2a1a12'; c.fill();
+      c.beginPath(); c.arc(cx + s * 34, cy + 8, 6, 0, 7); c.fillStyle = 'rgba(255,90,120,.55)'; c.fill();
+    }
+    c.beginPath(); c.arc(cx, cy + 6, 10, 0.15 * Math.PI, 0.85 * Math.PI); c.lineWidth = 3; c.strokeStyle = '#2a1a12'; c.stroke();
+    star(48, 60 + 8 * Math.sin(t * 6.283), 13, t * 3, '#2f7bff');
+    star(196, 48 + 8 * Math.cos(t * 6.283), 10, -t * 3, '#ffb800');
+    star(200, 120 + 6 * Math.sin(t * 6.283 + 1), 7, t * 4, '#ff2e7e');
+    c.beginPath(); c.ellipse(cx, 204, 44 - hop * 16, 6, 0, 0, 7); c.fillStyle = '#d9d2cc'; c.fill();
+    frames.push({ rgba: c.getImageData(0, 0, W, H).data, delay: 7 });
+  }
+  const bytes = await Core.encodeGIF(frames, W, H, { loop: 0, colors: 256, thr: 128, palette: 'local' });
+  await loadBytes(bytes, 'contoh-maskot.gif', 'image/gif', true);
+}
+
+/* ---------- boot ---------- */
+(async () => {
+  $('#brushV').textContent = S.brush + ' px';
+  const bgSaved = load('pvbg', 'checker'); $$('input[name=vbg]').forEach(r => r.checked = r.value === bgSaved); stage.dataset.bg = bgSaved;
+  cap.webp = await webpSupported();
+  if (!cap.webp) { const r = $('input[name=fmt][value=webp]'); r.disabled = true; r.parentElement.title = 'Browser ini belum bisa membuat WebP'; }
+  if (!cap.video) for (const v of ['webm', 'mp4']) { const r = $(`input[name=fmt][value=${v}]`); r.disabled = true; r.parentElement.title = 'Browser ini belum mendukung WebCodecs'; }
+  setFmt(load('fmt', 'gif'));
+  requestAnimationFrame(tick);
+  try { await makeSample(); } catch (e) { console.error(e); pill('Belum ada file'); }
+})();
+}
+</script>
+</body>
+</html>
