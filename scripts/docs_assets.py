@@ -2,11 +2,12 @@
 
 Everything is rendered by the app itself in Chrome through Playwright: the sample animation is
 processed with the default settings, then exported as demo GIFs, a halo comparison, a banner and
-light/dark/phone screenshots. Fonts come from the @fontsource packages (npm install).
+light/dark/phone screenshots, plus the video dialog (needs ffmpeg for its test clip). Fonts come
+from the @fontsource packages (npm install).
 
     python3 scripts/docs_assets.py
 """
-import asyncio, base64, io, pathlib, sys
+import asyncio, base64, io, pathlib, shutil, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'test'))
@@ -119,8 +120,8 @@ async def main():
           .art img{{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:auto}}
           .b{{clip-path:inset(0 50% 0 0);background:#fff}} .line{{position:absolute;top:0;bottom:0;left:50%;border-left:4px solid #ff2e7e;margin-left:-2px}}
           .tag{{position:absolute;top:14px;padding:3px 12px;border-radius:99px;background:rgba(6,34,46,.8);color:#fff;font:500 15px Inter}}
-        </style></head><body><div class="t"><h1>nobg.gif</h1><p>Hapus latar GIF. Tepi halus, animasi tetap utuh.</p>
-          <div class="chips"><span>GIF</span><span>WebP</span><span>WebM</span><span>MP4</span><span>100% di browser</span></div></div>
+        </style></head><body><div class="t"><h1>nobg.gif</h1><p>Hapus latar GIF dan video. Tepi halus, animasi tetap utuh.</p>
+          <div class="chips"><span>GIF</span><span>WebP</span><span>WebM</span><span>MP4</span><span>dari video</span><span>100% di browser</span></div></div>
           <div class="art"><img src="{res['cut0']}"><img class="b" src="{res['frame0']}"><div class="line"></div>
           <span class="tag" style="left:14px">Sebelum</span><span class="tag" style="right:14px">Sesudah</span></div></body></html>""")
         await banner.evaluate('document.fonts.ready')
@@ -146,6 +147,26 @@ async def main():
         for f in ('screenshot.png', 'screenshot-dark.png', 'screenshot-ponsel.png'):
             Image.open(DOCS / f).convert('RGB').save(DOCS / f, optimize=True)
             print(f'  docs/{f}  {(DOCS / f).stat().st_size // 1024} KB')
+
+        # 4) the trim/fps dialog shown when a video is opened
+        if shutil.which('ffmpeg'):
+            clip = pathlib.Path(tempfile.mkdtemp()) / 'contoh-video.mp4'
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=30', '-t', '12',
+                            '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', str(clip)], check=True)
+            vid = await b.new_page(viewport={'width': 1280, 'height': 820}, device_scale_factor=2)
+            await routes(vid, css)
+            await vid.goto(PAGE)
+            await vid.wait_for_function(READY, timeout=60000)
+            await vid.click('#play')
+            await vid.set_input_files('#file', str(clip))
+            await vid.wait_for_function("document.querySelector('#vd').open", timeout=60000)
+            await vid.evaluate('document.fonts.ready')
+            await vid.screenshot(path=str(DOCS / 'screenshot-video.png'))
+            Image.open(DOCS / 'screenshot-video.png').convert('RGB').save(DOCS / 'screenshot-video.png', optimize=True)
+            print(f'  docs/screenshot-video.png  {(DOCS / "screenshot-video.png").stat().st_size // 1024} KB')
+            shutil.rmtree(clip.parent)
+        else:
+            print('  docs/screenshot-video.png dilewati: ffmpeg tidak ditemukan')
         await b.close()
 
 asyncio.run(main())
