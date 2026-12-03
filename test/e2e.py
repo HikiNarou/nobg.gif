@@ -90,6 +90,25 @@ async def main():
         await page.set_input_files('#file', str(OUT / 'note.txt')); await page.wait_for_timeout(500)
         check('tidak dikenali' in await page.text_content('#alert'), 'file bukan gambar ditolak dengan pesan jelas')
 
+        # load limits (fixtures from make_fixtures.py): 1500 frames -> every 2nd kept; 1000x800x64 -> downscaled
+        for f, expect, note in [('many_frames.gif', ['40×30 px', '750 frame', '60,00 dtk'], 'hanya 750 frame'),
+                                ('many_frames.png', ['40×30 px', '750 frame', '60,00 dtk'], 'hanya 750 frame'),
+                                ('big_pixels.gif', ['968×775 px', '64 frame', '2,56 dtk'], 'diperkecil ke 968×775'),
+                                ('big_pixels.png', ['968×775 px', '64 frame', '2,56 dtk'], 'diperkecil ke 968×775')]:
+            await page.set_input_files('#file', str(OUT / f))
+            await page.wait_for_function(f"document.querySelector('#fileinfo').textContent.includes('{f}') && {READY}", timeout=300000)
+            info, alert = await page.text_content('#fileinfo'), await page.text_content('#alert')
+            check(all(e in info for e in expect) and note in alert, f'batas memuat {f}: {info} | {alert[:100]}')
+        big = bytearray((OUT / 'tiny.gif').read_bytes()); big[6:8] = (20000).to_bytes(2, 'little')
+        (OUT / 'too_large.gif').write_bytes(big)
+        await page.set_input_files('#file', str(OUT / 'too_large.gif')); await page.wait_for_timeout(500)
+        check('maksimal 16384 px' in await page.text_content('#alert'), 'GIF 20000 px ditolak (TOO_LARGE) dengan pesan jelas')
+        await page.evaluate("""() => { const mb = new Blob([new Uint8Array(1 << 20)]), f = new File(Array(201).fill(mb), 'besar.gif', { type: 'image/gif' });
+          const dt = new DataTransfer(); dt.items.add(f); const i = document.querySelector('#file'); i.files = dt.files; i.dispatchEvent(new Event('change')); }""")
+        await page.wait_for_timeout(300)
+        check('File terlalu besar (201 MB)' in await page.text_content('#alert') and 'big_pixels.png' in await page.text_content('#fileinfo'),
+              'file 201 MB ditolak sebelum dibaca, file sebelumnya tetap terbuka')
+
         await page.set_viewport_size({'width': 400, 'height': 860}); await page.wait_for_timeout(400)
         check(await page.evaluate("document.documentElement.scrollWidth") <= 400, 'tampilan ponsel 400 px tanpa gulir ke samping')
         await page.screenshot(path=str(OUT / 'shot_mobile.png'), full_page=True)

@@ -30,7 +30,8 @@ if len(masks) == 2:
     check(diff < masks['gif'].size * 0.002, f'transparansi GIF dan WebP konsisten di semua frame (beda {diff} px)')
 
 if shutil.which('ffprobe'):
-    for ext, codec in (('webm', 'vp9'), ('mp4', 'h264')):
+    # MP4 falls back from H.264 to HEVC/VP9/AV1 in browsers without an H.264 encoder (e.g. Playwright's Chromium), as in app.js
+    for ext, codecs in (('webm', ('vp9',)), ('mp4', ('h264', 'hevc', 'vp9', 'av1'))):
         f = OUT / f'export.{ext}'
         if not f.exists():
             print(f'SKIP {f.name} tidak ada'); continue
@@ -38,7 +39,7 @@ if shutil.which('ffprobe'):
                             'stream=codec_name,nb_read_frames:stream_tags=alpha_mode:format=duration', '-of', 'default=nw=1', str(f)],
                            capture_output=True, text=True).stdout
         info = dict(l.replace('TAG:', '').split('=', 1) for l in r.split() if '=' in l)
-        check(info.get('codec_name') == codec and info.get('nb_read_frames') == '16' and abs(float(info.get('duration', 0)) - 1.12) < 0.01,
+        check(info.get('codec_name') in codecs and info.get('nb_read_frames') == '16' and abs(float(info.get('duration', 0)) - 1.12) < 0.01,
               f'{f.name}: codec {info.get("codec_name")}, {info.get("nb_read_frames")} frame, durasi {info.get("duration")} dtk' + (f', alpha_mode {info.get("alpha_mode")}' if ext == 'webm' else ''))
     f = OUT / 'export.webm'
     if f.exists() and shutil.which('ffmpeg'):

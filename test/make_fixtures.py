@@ -45,4 +45,19 @@ for k in range(N):
     im.paste(sm, (0, 0), sm)
     vid.append(im.convert('RGB'))
 vid[0].save(OUT / 'video_like.gif', save_all=True, append_images=vid[1:], duration=50, loop=0)
-print('fixtures ok:', ', '.join(sorted(p.name for p in OUT.glob('pil_disp*.gif'))), '+ video_like.gif')
+
+# C) load limits (e2e.py): over the frame limit, and over the pixel limit, as GIF and as APNG.
+# Every frame differs (a moving dot) so Pillow does not merge identical frames.
+def dots(W, H, N):
+    out = []
+    for k in range(N):
+        a = np.full((H, W, 3), 255, np.uint8)
+        a[H // 3:2 * H // 3, W // 3:2 * W // 3] = [30, 90, 200]
+        a[(k // W) % H, k % W] = [200, 30, 30]
+        out.append(Image.fromarray(a))
+    return out
+for name, (W, H, N) in {'many_frames': (40, 30, 1500), 'big_pixels': (1000, 800, 64)}.items():
+    fr = dots(W, H, N)
+    fr[0].save(OUT / f'{name}.gif', save_all=True, append_images=fr[1:], duration=40, loop=0)
+    fr[0].save(OUT / f'{name}.png', save_all=True, append_images=fr[1:], duration=40, loop=0)
+print('fixtures ok:', ', '.join(sorted(p.name for p in OUT.glob('pil_disp*.gif'))), '+ video_like.gif, many_frames.*, big_pixels.*')
