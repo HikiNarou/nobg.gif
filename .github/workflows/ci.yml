@@ -47,7 +47,7 @@ jobs:
 
       - name: Simpan hasil uji
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: hasil-uji
           path: test/out/
