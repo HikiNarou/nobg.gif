@@ -22,6 +22,13 @@ class Bytes {
 /* ---------- timing ---------- */
 // Browsers show GIF delays of 0 or 1 centisecond as 100 ms.
 const effMs = cs => (cs <= 1 ? 100 : cs * 10);
+// A dropped frame's display time goes to the kept frame before it, so total duration stays the same.
+function addDelay(f, cs) { f.ms += effMs(cs); f.delay = Math.min(65535, f.ms / 10); }
+// Size that keeps W×H×n stored pixels within maxPix (same aspect ratio; never upscales).
+function fitSize(W, H, n, maxPix) {
+  const f = Math.sqrt(maxPix / (W * H * n));
+  return f >= 1 ? [W, H] : [Math.max(1, Math.round(W * f)), Math.max(1, Math.round(H * f))];
+}
 
 /* ---------- GIF decoding ---------- */
 function lzwDecode(minCode, data, npix) {
@@ -67,7 +74,9 @@ function interlaceRows(h) {
 
 const GRAY_CT = (() => { const t = new Uint8Array(768); for (let i = 0; i < 256; i++) t[i * 3] = t[i * 3 + 1] = t[i * 3 + 2] = i; return t; })();
 
-function decodeGIF(input) {
+// opts limit memory before anything big is allocated: maxSide rejects (TOO_LARGE), maxFrames keeps every
+// step-th frame, maxPix downscales the stored frames. The work canvas stays full size for correct disposal.
+function decodeGIF(input, { maxPix = Infinity, maxFrames = Infinity, maxSide = Infinity } = {}) {
   const u8 = input instanceof Uint8Array ? input : new Uint8Array(input);
   if (u8.length < 13 || u8[0] !== 0x47 || u8[1] !== 0x49 || u8[2] !== 0x46 || u8[3] !== 0x38) throw new Error('NOT_GIF');
   const end = u8.length; let pos = 6;
@@ -118,9 +127,13 @@ function decodeGIF(input) {
   } catch (e) { truncated = true; }
   if (!raws.length) throw new Error('NO_FRAMES');
   if (!W || !H) { for (const r of raws) { W = Math.max(W, r.x + r.w); H = Math.max(H, r.y + r.h); } }
+  if (W > maxSide || H > maxSide || raws.some(r => r.w > maxSide || r.h > maxSide)) throw new Error('TOO_LARGE');
+  const n = raws.length, step = Math.max(1, Math.ceil(n / maxFrames));
+  const [W2, H2] = fitSize(W, H, Math.ceil(n / step), maxPix), scaled = W2 !== W || H2 !== H;
   const N = W * H, canvas = new Uint8ClampedArray(N * 4), frames = [];
   let prev = null, saved = null;
-  for (const r of raws) {
+  for (let i = 0; i < n; i++) {
+    const r = raws[i];
     if (prev) {
       if (prev.disp === 2) clearRect(canvas, W, H, prev.x, prev.y, prev.w, prev.h);
       else if (prev.disp === 3 && saved) canvas.set(saved);
@@ -145,10 +158,11 @@ function decodeGIF(input) {
       }
     }
     const delay = r.gce ? r.gce.delay : 0;
-    frames.push({ rgba: canvas.slice(), delay, ms: effMs(delay) });
+    if (i % step) addDelay(frames[frames.length - 1], delay);
+    else frames.push({ rgba: scaled ? scaleRGBA(canvas, W, H, W2, H2) : canvas.slice(), delay, ms: effMs(delay) });
     prev = { disp, x: r.x, y: r.y, w: r.w, h: r.h };
   }
-  return { width: W, height: H, frames, loop, truncated };
+  return { width: W2, height: H2, frames, loop, truncated, srcW: W, srcH: H, srcN: n };
 }
 function join(parts, total) {
   if (parts.length === 1) return parts[0];
@@ -466,6 +480,12 @@ function sharpen(out, W, H, amount, sigma) {
       if (Math.abs(d) > 2) out[o + c] = v + amount * d;
     }
   }
+}
+
+/* Brush overlay for one frame: strokes for this frame (f) win over strokes for all frames (g). 0 none, 1 keep, 2 remove. */
+function mergeOv(g, f) {
+  if (!f) return g; if (!g) return f;
+  const m = g.slice(); for (let p = 0; p < m.length; p++) if (f[p]) m[p] = f[p]; return m;
 }
 
 /* env: { keys:[{r,g,b}], cache:Map, plate:{rgb,lab}|null, ov:Uint8Array|null } */
@@ -804,6 +824,12 @@ async function encodeGIF(frames, W, H, opt, tick) {
   bw.u8(0x3B);
   return bw.out();
 }
+/* Re-reads an encoded GIF and compares it with the frames it was made from: count, delays, loop, 1-bit alpha at thr. */
+function checkGIF(bytes, frames, thr, loop) {
+  const d = decodeGIF(bytes), okN = d.frames.length === frames.length; let bad = 0;
+  if (okN) d.frames.forEach((f, i) => { const s = frames[i].rgba; for (let p = 3; p < s.length; p += 4) if ((s[p] >= thr) !== (f.rgba[p] === 255)) bad++; });
+  return { n: d.frames.length, ms: d.frames.reduce((s, f) => s + f.ms, 0), loop: d.loop, okN, okD: okN && d.frames.every((f, i) => f.delay === frames[i].delay), okL: d.loop === loop, bad };
+}
 
 /* ---------- WebP (animated) muxing ---------- */
 const s4 = (u, p) => String.fromCharCode(u[p], u[p + 1], u[p + 2], u[p + 3]);
@@ -850,6 +876,6 @@ function inspectWebP(u8) {
   return res;
 }
 
-return { Bytes, effMs, decodeGIF, lzwDecode, detectBackground, computePlate, processFrame, DEFAULTS, encodeGIF, lzwEncode, quantize, muxWebP, inspectWebP, webpChunks, scaleRGBA, lab, deltaE };
+return { Bytes, effMs, addDelay, fitSize, decodeGIF, lzwDecode, detectBackground, computePlate, processFrame, mergeOv, DEFAULTS, encodeGIF, checkGIF, lzwEncode, quantize, muxWebP, inspectWebP, webpChunks, scaleRGBA, lab, deltaE };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

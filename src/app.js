@@ -9,8 +9,15 @@ const loopTxt = l => l === null || l === undefined ? 'putar 1×' : l === 0 ? 'lo
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const hex = (r, g, b) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
 const unhex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-const MAX_PIX = 48e6;
+// Memory limits, checked before big buffers are allocated.
+const MAX_PIX = 48e6;              // total stored pixels (width × height × frames); above this frames are downscaled
+const MAX_FRAMES = 1000;           // above this only every N-th frame is kept (total duration stays the same)
+const MAX_SIDE = 16384;            // width or height above this is rejected (TOO_LARGE)
+const MAX_FILE = 200 * 1024 * 1024; // file size checked before the file is read
+const LIMITS = { maxPix: MAX_PIX, maxFrames: MAX_FRAMES, maxSide: MAX_SIDE };
 const MB_URL = 'https://cdn.jsdelivr.net/npm/mediabunny@1.66.0/dist/bundles/mediabunny.min.mjs';
+const CORE_SRC = /*CORE_SRC*/'';   // build.py puts the source of core.js here as a string, for the Web Workers
+const POOL_N = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 
 const S = {
   name: '', size: 0, W: 0, H: 0, frames: [], loop: null, sample: false,
@@ -35,6 +42,9 @@ function sniff(u8) {
   if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4E) return 'image/png';
   if (u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[8] === 0x57 && u8[9] === 0x45) return 'image/webp';
   if (u8[0] === 0xFF && u8[1] === 0xD8) return 'image/jpeg';
+  // ISO-BMFF ('ftyp' at 4) is MP4/MOV video, except AVIF/HEIF stills, which stay with the image decoder.
+  if (u8[4] === 0x66 && u8[5] === 0x74 && u8[6] === 0x79 && u8[7] === 0x70) return /^(avi|hei|mif|msf)/.test(String.fromCharCode(u8[8], u8[9], u8[10], u8[11])) ? '' : 'video/mp4';
+  if (u8[0] === 0x1A && u8[1] === 0x45 && u8[2] === 0xDF && u8[3] === 0xA3) return 'video/webm';
   return '';
 }
 async function decodeOther(u8, type) {
@@ -43,52 +53,66 @@ async function decodeOther(u8, type) {
   if ('ImageDecoder' in window && await ImageDecoder.isTypeSupported(t).catch(() => false)) {
     const dec = new ImageDecoder({ data: u8, type: t });
     await dec.completed; await dec.tracks.ready;
-    const tr = dec.tracks.selectedTrack, n = Math.max(1, tr.frameCount);
-    let W = 0, H = 0, cv, cx; const frames = [];
+    const tr = dec.tracks.selectedTrack, n = Math.max(1, tr.frameCount), step = Math.ceil(n / MAX_FRAMES);
+    const first = (await dec.decode({ frameIndex: 0 })).image, W = first.displayWidth, H = first.displayHeight; first.close();
+    if (W > MAX_SIDE || H > MAX_SIDE) { dec.close(); throw new Error('TOO_LARGE'); }
+    const [W2, H2] = Core.fitSize(W, H, Math.ceil(n / step), MAX_PIX), cx = smallCanvas(W2, H2), frames = [];
     for (let i = 0; i < n; i++) {
       const { image } = await dec.decode({ frameIndex: i });
-      if (!cv) { W = image.displayWidth; H = image.displayHeight; cv = document.createElement('canvas'); cv.width = W; cv.height = H; cx = cv.getContext('2d', { willReadFrequently: true }); }
-      cx.clearRect(0, 0, W, H); cx.drawImage(image, 0, 0, W, H);
       const cs = Math.max(0, Math.round((image.duration || 0) / 10000));
-      frames.push({ rgba: cx.getImageData(0, 0, W, H).data, delay: cs, ms: Core.effMs(cs) });
+      if (i % step) Core.addDelay(frames[frames.length - 1], cs);
+      else { cx.clearRect(0, 0, W2, H2); cx.drawImage(image, 0, 0, W2, H2); frames.push({ rgba: cx.getImageData(0, 0, W2, H2).data, delay: cs, ms: Core.effMs(cs) }); }
       image.close();
     }
     dec.close();
     const rc = tr.repetitionCount;
-    return { width: W, height: H, frames, loop: n < 2 ? null : rc === Infinity ? 0 : rc > 0 ? rc : null, truncated: false };
+    return { width: W2, height: H2, frames, loop: n < 2 ? null : rc === Infinity ? 0 : rc > 0 ? rc : null, truncated: false, srcW: W, srcH: H, srcN: n };
   }
-  const bmp = await createImageBitmap(new Blob([u8], { type: t }));
-  const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
-  const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0);
-  return { width: bmp.width, height: bmp.height, frames: [{ rgba: cx.getImageData(0, 0, bmp.width, bmp.height).data, delay: 0, ms: 100 }], loop: null, truncated: false };
+  const bmp = await createImageBitmap(new Blob([u8], { type: t })), W = bmp.width, H = bmp.height;
+  if (W > MAX_SIDE || H > MAX_SIDE) { bmp.close(); throw new Error('TOO_LARGE'); }
+  const [W2, H2] = Core.fitSize(W, H, 1, MAX_PIX), cx = smallCanvas(W2, H2); cx.drawImage(bmp, 0, 0, W2, H2); bmp.close();
+  return { width: W2, height: H2, frames: [{ rgba: cx.getImageData(0, 0, W2, H2).data, delay: 0, ms: 100 }], loop: null, truncated: false, srcW: W, srcH: H, srcN: 1 };
+}
+function smallCanvas(w, h) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.imageSmoothingQuality = 'high'; return cx;
 }
 function errText(e) {
   const m = String(e && e.message || e);
-  if (m === 'NOT_GIF' || m === 'NOT_IMAGE') return 'Format file tidak dikenali. Pilih file GIF (WebP atau PNG animasi juga bisa).';
-  if (m === 'NO_FRAMES') return 'GIF ini tidak berisi frame gambar yang bisa dibaca.';
+  if (m === 'NOT_GIF' || m === 'NOT_IMAGE') return 'Format file tidak dikenali. Pilih file GIF, WebP atau PNG animasi, atau video MP4, WebM, atau MOV.';
+  if (m === 'NO_FRAMES') return 'File ini tidak berisi frame gambar yang bisa dibaca.';
+  if (m === 'MB_LOAD') return 'Modul video tidak bisa dimuat (perlu koneksi ke cdn.jsdelivr.net). Periksa koneksi lalu coba lagi. File GIF, WebP, dan PNG tetap bisa dibuka tanpa koneksi.';
+  if (m === 'NOT_VIDEO') return 'Video ini tidak bisa dibaca. Format yang didukung: MP4, WebM, dan MOV.';
+  if (m === 'NO_VIDEO') return 'File ini tidak berisi trek video.';
+  if (m === 'NO_DECODER') return `Browser ini tidak bisa membaca kodek video ini${e.codec ? ` (${e.codec.toUpperCase()})` : ''}. Coba Chrome atau Edge versi terbaru, atau ubah videonya ke MP4 (H.264) atau WebM (VP9).`;
+  if (m === 'TOO_LARGE') return `Ukuran gambar terlalu besar. Lebar dan tinggi maksimal ${MAX_SIDE} px agar browser tidak kehabisan memori.`;
   return 'File tidak bisa dibaca: ' + m;
 }
 async function loadBytes(u8, name, type, sample) {
   if (S.exporting) { toast('Tunggu ekspor selesai sebelum memuat file baru.'); return; }
   pill('Membaca file…');
   let dec;
-  try { dec = sniff(u8) === 'image/gif' ? Core.decodeGIF(u8) : await decodeOther(u8, type); }
-  catch (e) { if (!/^(NOT_GIF|NOT_IMAGE|NO_FRAMES)$/.test(e.message)) console.error(e); alertMsg(errText(e)); if (S.frames.length) showReady(); else pill('Belum ada file'); return; }
-  let { width: W, height: H, frames } = dec; const notes = [];
+  try { dec = sniff(u8) === 'image/gif' ? Core.decodeGIF(u8, LIMITS) : await decodeOther(u8, type); }
+  catch (e) { loadFail(e); return; }
+  useDecoded(dec, name, u8.length, sample);
+}
+function loadFail(e) {
+  if (!/^(NOT_GIF|NOT_IMAGE|NO_FRAMES|TOO_LARGE|MB_LOAD|NOT_VIDEO|NO_VIDEO|NO_DECODER)$/.test(e.message)) console.error(e);
+  alertMsg(errText(e)); idlePill();
+}
+function idlePill() { if (S.frames.length) showReady(); else pill('Belum ada file'); }
+// Decoders already applied the limits; only the user notes are made here.
+function useDecoded(dec, name, size, sample) {
+  const { width: W, height: H, frames } = dec, notes = [], thinned = dec.srcN > frames.length;
   if (dec.truncated) notes.push('File ini tampak terpotong atau sedikit rusak; semua frame yang terbaca tetap dimuat.');
-  const total = W * H * frames.length;
-  if (total > MAX_PIX) {
-    const f = Math.sqrt(MAX_PIX / total), W2 = Math.max(1, Math.round(W * f)), H2 = Math.max(1, Math.round(H * f));
-    for (const fr of frames) fr.rgba = Core.scaleRGBA(fr.rgba, W, H, W2, H2);
-    notes.push(`GIF ini sangat besar (${frames.length} frame, ${W}×${H}), jadi resolusinya diperkecil ke ${W2}×${H2} agar muat di memori browser. Jumlah frame dan durasinya tetap.`);
-    W = W2; H = H2;
-  }
-  Object.assign(S, { name, size: u8.length, W, H, frames, loop: dec.loop, sample, plate: null, ovG: null, ovF: new Map(), undo: [], cur: 0, acc: 0 });
+  if (thinned) notes.push(`Animasi ini punya ${dec.srcN} frame, jadi hanya ${frames.length} frame yang disimpan (frame yang dilewati digabung ke durasi frame sebelumnya) agar muat di memori browser. Durasi totalnya tetap.`);
+  if (W !== dec.srcW || H !== dec.srcH) notes.push(`Animasi ini sangat besar (${dec.srcN} frame, ${dec.srcW}×${dec.srcH}), jadi resolusinya diperkecil ke ${W}×${H} agar muat di memori browser. ${thinned ? 'Durasinya' : 'Jumlah frame dan durasinya'} tetap.`);
+  Object.assign(S, { name, size, W, H, frames, loop: dec.loop, sample, plate: null, ovG: null, ovF: new Map(), undo: [], cur: 0, acc: 0 });
   S.view.zoom = 'fit'; S.view.px = S.view.py = 0; $$('input[name=zoom]').forEach(r => r.checked = r.value === 'fit');
   autoSettings(true, notes);
   alertMsg(notes.join(' '), true);
   $('#sampleTag').hidden = !sample;
-  cvB.width = cvO.width = W; cvB.height = cvO.height = H;
+  cvB.width = cvO.width = W; cvB.height = cvO.height = H; cxA.clearRect(0, 0, cvA.width, cvA.height);
   renderInfo(); buildTimeline(); updUndo();
   invalidate(); layout(); draw();
 }
@@ -106,8 +130,101 @@ function autoSettings(fresh, notes) {
 }
 async function loadFile(file) {
   if (!file) return;
-  try { await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name || 'animasi.gif', file.type, false); }
+  if (vdBusy) { toast('Selesaikan atau batalkan pemuatan video dulu.'); return; }
+  try {
+    const t = sniff(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+    if (t ? t.startsWith('video/') : file.type.startsWith('video/')) return await loadVideo(file);
+    if (file.size > MAX_FILE) { alertMsg(`File terlalu besar (${fmtBytes(file.size)}). Ukuran maksimal ${fmtBytes(MAX_FILE)} agar browser tidak kehabisan memori.`); return; }
+    await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name || 'animasi.gif', file.type, false);
+  }
   catch (e) { console.error(e); alertMsg(errText(e)); }
+}
+
+// Video (MP4, WebM, MOV) via mediabunny. It reads the file in chunks, so MAX_FILE does not apply.
+// Flow: probe → the user picks a trim range and fps in #vd → only those frames are decoded, already downscaled.
+const vd = $('#vd');
+let vdBusy = false, vdTok = null, vdV = null;
+async function openVideo(MB, file) {
+  const input = new MB.Input({ formats: MB.ALL_FORMATS, source: new MB.BlobSource(file) });
+  try {
+    if (!(await input.canRead())) throw new Error('NOT_VIDEO');
+    const track = await input.getPrimaryVideoTrack();
+    if (!track) throw new Error('NO_VIDEO');
+    if (!(await track.canDecode())) throw Object.assign(new Error('NO_DECODER'), { codec: await track.getCodec() });
+    const [W, H, t0, t1] = await Promise.all([track.getDisplayWidth(), track.getDisplayHeight(), track.getFirstTimestamp(), track.computeDuration()]);
+    return { input, track, W, H, t0, dur: t1 - t0 };
+  } catch (e) { input.dispose(); throw e; }
+}
+// One frame per 1/fps s; a range that needs more than MAX_FRAMES gets MAX_FRAMES spread evenly. w×h keeps them within MAX_PIX.
+function videoPlan(W, H, len, fps) {
+  const want = Math.max(1, Math.round(len * fps)), n = Math.min(want, MAX_FRAMES), [w, h] = Core.fitSize(W, H, n, MAX_PIX);
+  return { want, n, w, h, step: want > MAX_FRAMES ? len / n : 1 / fps };
+}
+async function decodeVideo(file, { start, end, fps }, t) {
+  const MB = await loadMB(), v = await openVideo(MB, file);
+  try {
+    const { want, n, w, h, step } = videoPlan(v.W, v.H, end - start, fps);
+    // Frames are scaled while drawn (CanvasSink), never decoded to full size first. poolSize 1: pixels are copied out before the next frame.
+    const sink = new MB.CanvasSink(v.track, { width: w, height: h, fit: 'fill', alpha: true, poolSize: 1 });
+    // +1 ms so float error never lands just before a frame's start and returns the frame before it.
+    const times = Array.from({ length: n }, (_, i) => v.t0 + start + i * step + 1e-3);
+    const frames = []; let i = 0, last = null;
+    vdProgress(0, n);
+    for await (const wc of sink.canvasesAtTimestamps(times)) {
+      check(t);
+      const cs = Math.round((i + 1) * step * 100) - Math.round(i * step * 100); // per-frame rounding, exact in total
+      i++;
+      // A repeated source frame (video slower than fps) or a gap only lengthens the frame before it.
+      if (!wc || wc.timestamp === last) { if (frames.length) Core.addDelay(frames[frames.length - 1], cs); }
+      else { last = wc.timestamp; frames.push({ rgba: wc.canvas.getContext('2d').getImageData(0, 0, w, h).data, delay: cs, ms: Core.effMs(cs) }); }
+      vdProgress(i, n);
+    }
+    check(t);
+    if (!frames.length) throw new Error('NO_FRAMES');
+    return { width: w, height: h, frames, loop: 0, truncated: false, srcW: v.W, srcH: v.H, srcN: want > MAX_FRAMES ? want : frames.length };
+  } finally { v.input.dispose(); }
+}
+function vdProgress(i, n) {
+  $('#vdProg').hidden = false; $('#vdBar').style.width = Math.round(i / n * 100) + '%';
+  $('#vdTxt').textContent = `${i}/${n} frame`; pill(`Memuat video… ${i}/${n} frame`);
+}
+function vdRange() {
+  const s = +$('#vdStart').value, e = +$('#vdEnd').value;
+  return s >= 0 && e > s && e <= vdV.dur + 0.01 ? { start: s, end: Math.min(e, vdV.dur), fps: +$('#vdFps').value } : null;
+}
+function vdEstimate() {
+  const r = vdRange(); $('#vdLoad').disabled = !r;
+  if (!r) { $('#vdEst').textContent = `Rentang tidak valid: mulai dari 0, selesai lebih besar dari mulai dan paling lama ${nf2.format(vdV.dur)} detik.`; return; }
+  const len = r.end - r.start, p = videoPlan(vdV.W, vdV.H, len, r.fps);
+  $('#vdEst').textContent = `Perkiraan: ${p.n} frame · ${p.w}×${p.h} px · memori frame ≈ ${fmtBytes(p.w * p.h * 4 * p.n)}`
+    + (p.want > MAX_FRAMES ? `. Rentang ini butuh ${p.want} frame, jadi dibatasi ${MAX_FRAMES} frame (≈ ${nf1.format(p.n / len)} fps).` : '');
+}
+['#vdStart', '#vdEnd', '#vdFps'].forEach(s => $(s).addEventListener('input', vdEstimate));
+$('#vdCancel').onclick = () => vd.close();
+vd.addEventListener('close', () => { if (vdTok) vdTok.cancel = true; });
+function askVideo(v, name) {
+  vdV = v;
+  $('#vdInfo').textContent = `${name} · ${v.W}×${v.H} px · ${fmtSec(v.dur * 1000)}`;
+  $('#vdStart').max = $('#vdEnd').max = v.dur;
+  $('#vdStart').value = 0; $('#vdEnd').value = Math.floor(Math.min(5, v.dur) * 100) / 100; $('#vdFps').value = '15';
+  $$('#vd input, #vd select, #vdLoad').forEach(el => el.disabled = false); $('#vdProg').hidden = true;
+  vdEstimate(); vd.showModal();
+  return new Promise(res => { $('#vdLoad').onclick = () => res(vdRange()); vd.addEventListener('close', () => res(null), { once: true }); });
+}
+async function loadVideo(file) {
+  if (S.exporting) { toast('Tunggu ekspor selesai sebelum memuat file baru.'); return; }
+  vdBusy = true; pill('Membaca video…');
+  try {
+    let v;
+    try { v = await openVideo(await loadMB(), file); v.input.dispose(); }
+    catch (e) { loadFail(e); return; }
+    const r = await askVideo(v, file.name || 'video');
+    if (!r) { idlePill(); return; }
+    $$('#vd input, #vd select, #vdLoad').forEach(el => el.disabled = true);
+    vdTok = { cancel: false };
+    try { useDecoded(await decodeVideo(file, r, vdTok), file.name || 'video', file.size, false); }
+    catch (e) { if (e.message === 'CANCEL') { toast('Pemuatan video dibatalkan.'); idlePill(); } else loadFail(e); }
+  } finally { vdTok = null; vdBusy = false; vd.close(); }
 }
 $('#file').addEventListener('change', e => { loadFile(e.target.files[0]); e.target.value = ''; });
 let dragN = 0;
@@ -115,7 +232,7 @@ addEventListener('dragenter', e => { if ([...(e.dataTransfer?.types || [])].incl
 addEventListener('dragleave', () => { dragN = Math.max(0, dragN - 1); if (!dragN) $('#veil').classList.remove('on'); });
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); dragN = 0; $('#veil').classList.remove('on'); const f = e.dataTransfer?.files?.[0]; if (f) loadFile(f); });
-addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); loadFile(f); } });
+addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => /^(image|video)\//.test(f.type)); if (f) { e.preventDefault(); loadFile(f); } });
 
 function renderInfo() {
   const dur = S.frames.reduce((s, f) => s + f.ms, 0);
@@ -187,23 +304,111 @@ $('#reset').onclick = () => { autoSettings(false); changed(true); toast('Pengatu
 
 /* ---------- processing ---------- */
 function ensurePlate() { if (!S.plate) S.plate = Core.computePlate(S.frames, S.W, S.H); return S.plate; }
-function ovFor(i) {
-  const g = S.ovG, f = S.ovF.get(i);
-  if (!f) return g; if (!g) return f;
-  const m = g.slice(); for (let p = 0; p < m.length; p++) if (f[p]) m[p] = f[p]; return m;
-}
+const ovFor = i => Core.mergeOv(S.ovG, S.ovF.get(i));
 function proc(i) {
   const r = Core.processFrame(S.frames[i].rgba, S.W, S.H, S.set, { keys: S.keys, cache: S.keyCache, plate: S.set.mode === 'plate' ? ensurePlate() : null, ov: ovFor(i) });
   return new ImageData(r.data, r.w, r.h);
 }
 const outOf = i => S.cache[i] || (S.cache[i] = proc(i));
+// gen rises on every invalidate; due[i] is the gen frame i was last invalidated at. A worker result
+// sent with an older due[i] is stale (settings, keys, plate or brush changed meanwhile) and dropped.
+let gen = 0, envGen = 0, due = [], halt = -1, haltMsg = '';
 function invalidate(i) {
-  if (i === undefined) S.cache = new Array(S.frames.length).fill(null);
-  else S.cache[i] = null;
+  gen++;
+  if (i === undefined) { S.cache = new Array(S.frames.length).fill(null); due = new Array(S.frames.length).fill(gen); envGen++; }
+  else { S.cache[i] = null; due[i] = gen; }
   markTimeline(); pump();
 }
+
+/* ---------- Web Workers: processFrame and the GIF encoder off the main thread ---------- */
+// Runs inside each worker, after the source of core.js. Keys, plate and the all-frames brush come in an
+// 'env' message only when they change; each 'process' message carries one frame.
+function workerMain() {
+  let keys = [], cache = new Map(), plate = null, ovG = null;
+  onmessage = async ({ data: m }) => {
+    try {
+      if (m.t === 'env') {
+        if (m.keys) { keys = m.keys; cache = new Map(); }
+        if (m.plate !== undefined) plate = m.plate;
+        ovG = m.ovG;
+      } else if (m.t === 'process') {
+        const r = Core.processFrame(m.rgba, m.W, m.H, m.set, { keys, cache, plate, ov: Core.mergeOv(ovG, m.ov) });
+        postMessage({ t: 'frame', data: r.data, w: r.w, h: r.h }, [r.data.buffer]);
+      } else if (m.t === 'gif') {
+        const bytes = await Core.encodeGIF(m.frames, m.W, m.H, m.opt, async (k, n) => postMessage({ t: 'tick', k, n }));
+        postMessage({ t: 'verify' });
+        const c = Core.checkGIF(bytes, m.frames, m.opt.thr, m.opt.loop);
+        postMessage({ t: 'gif', bytes, c }, [bytes.buffer]);
+      }
+    } catch (e) { postMessage({ t: 'err', err: String(e && e.message || e) }); }
+  };
+}
+let workerURL = null, pool = [];
+function startPool() {
+  if (!CORE_SRC || typeof Worker !== 'function') return;
+  try {
+    workerURL = URL.createObjectURL(new Blob([`${CORE_SRC}\n(${workerMain})();`], { type: 'text/javascript' }));
+    for (let k = 0; k < POOL_N; k++) pool.push(spawn());
+  } catch (e) { dropPool(e); }
+}
+function spawn() {
+  const w = { w: new Worker(workerURL), job: null, env: -1, keys: null, plate: undefined };
+  w.w.onmessage = e => onFrame(w, e.data);
+  w.w.onerror = e => { e.preventDefault(); dropPool(e); };
+  return w;
+}
+// Cancel: busy workers are stopped mid-frame and replaced; their frames go back in the queue.
+function restartPool() {
+  try { pool = pool.map(w => { if (!w.job) return w; w.w.terminate(); return spawn(); }); feed(); }
+  catch (e) { dropPool(e); }
+}
+// Fallback: workers blocked (CSP, sandbox) or failed to start, so everything goes back to the main-thread path.
+function dropPool(e) {
+  if (!workerURL) return;
+  console.warn('Web Worker tidak tersedia; pemrosesan berjalan di thread utama.', e);
+  pool.forEach(w => w.w.terminate()); pool = [];
+  URL.revokeObjectURL(workerURL); workerURL = null;
+  if (S.frames.length) pump();
+}
+// Hands frames without a result (nearest after the current one first) to idle workers.
+function feed() {
+  try {
+    const n = S.frames.length;
+    for (const w of pool) {
+      if (w.job || halt === gen) continue;
+      let i = -1;
+      for (let k = 0; k < n && i < 0; k++) { const j = (S.cur + k) % n; if (!S.cache[j] && !pool.some(x => x.job && x.job.i === j && x.job.g === due[j])) i = j; }
+      if (i < 0) break;
+      send(w, i);
+    }
+  } catch (e) { console.error(e); alertMsg('Pemrosesan gagal: ' + e.message); halt = gen; haltMsg = e.message; }
+  showReady();
+}
+function send(w, i) {
+  if (w.env !== envGen) {
+    // Plate and keys are resent only when their object changed: the plate is large, new keys reset the key cache.
+    const plate = S.set.mode === 'plate' ? ensurePlate() : null, m = { t: 'env', ovG: S.ovG };
+    if (w.keys !== S.keys) m.keys = w.keys = S.keys;
+    if (w.plate !== plate) m.plate = w.plate = plate;
+    w.w.postMessage(m); w.env = envGen;
+  }
+  const rgba = S.frames[i].rgba.slice();   // a copy is transferred; the original stays for the "before" view
+  w.job = { i, g: due[i] };
+  w.w.postMessage({ t: 'process', rgba, W: S.W, H: S.H, set: S.set, ov: S.ovF.get(i) || null }, [rgba.buffer]);
+}
+function onFrame(w, m) {
+  const j = w.job; w.job = null;
+  if (!j) return;
+  if (due[j.i] === j.g) {
+    if (m.t === 'err') { console.error(m.err); alertMsg('Pemrosesan gagal: ' + m.err); halt = gen; haltMsg = m.err; }
+    else { S.cache[j.i] = new ImageData(m.data, m.w, m.h); tlSeg[j.i]?.classList.add('ready'); if (j.i === S.cur) draw(); }
+  }
+  feed();
+}
+
 let pumping = false;
 async function pump() {
+  if (pool.length) return feed();
   if (pumping) return; pumping = true;
   try {
     let t = performance.now();
@@ -215,7 +420,7 @@ async function pump() {
       tlSeg[i]?.classList.add('ready');
       if (performance.now() - t > 28) { showReady(); await sleep(0); t = performance.now(); }
     }
-  } catch (e) { console.error(e); alertMsg('Pemrosesan gagal: ' + e.message); }
+  } catch (e) { console.error(e); alertMsg('Pemrosesan gagal: ' + e.message); halt = gen; haltMsg = e.message; }
   finally { pumping = false; showReady(); }
 }
 function showReady() {
@@ -237,10 +442,13 @@ function draw() {
   if (!S.frames.length) return;
   const i = S.cur, f = S.frames[i];
   cxB.putImageData(new ImageData(f.rgba, S.W, S.H), 0, 0);
-  let o; try { o = outOf(i); } catch (e) { console.error(e); alertMsg('Pemrosesan gagal: ' + e.message); return; }
-  if (cvA.width !== o.width || cvA.height !== o.height) { cvA.width = o.width; cvA.height = o.height; }
-  cxA.putImageData(o, 0, 0);
-  tlSeg[i]?.classList.add('ready');
+  // With workers a missing result is not computed here (that would block the page); the last one stays until it arrives.
+  let o; try { o = pool.length ? S.cache[i] : outOf(i); } catch (e) { console.error(e); alertMsg('Pemrosesan gagal: ' + e.message); return; }
+  if (o) {
+    if (cvA.width !== o.width || cvA.height !== o.height) { cvA.width = o.width; cvA.height = o.height; }
+    cxA.putImageData(o, 0, 0);
+    tlSeg[i]?.classList.add('ready');
+  }
   $('#flabel').textContent = `Frame ${i + 1}/${S.frames.length} · ${f.ms} ms`;
   $('#scrub').value = i;
   if (lastOn !== i) { tlSeg[lastOn]?.classList.remove('on'); tlSeg[i]?.classList.add('on'); lastOn = i; }
@@ -427,9 +635,9 @@ $('#vBg').addEventListener('input', markSw); markSw();
 
 function progress(frac, txt) { $('#prog').hidden = false; $('#progBar').style.width = Math.round(frac * 100) + '%'; $('#progTxt').textContent = txt; }
 let tok = null;
-$('#cancel').onclick = () => { if (tok) tok.cancel = true; };
+$('#cancel').onclick = () => { if (!tok) return; tok.cancel = true; if (tok.abort) tok.abort(); if (pool.length) restartPool(); };
 const check = t => { if (t.cancel) throw new Error('CANCEL'); };
-function baseName() { const b = (S.name || 'animasi').replace(/\.[a-z0-9]+$/i, '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); return (b || 'animasi') + '-nobg'; }
+function baseName() { const b = (S.name || 'animasi').replace(/\.[a-z0-9]+$/i, '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); return (b || 'animasi') + '-tanpa-latar'; }
 
 $('#go').onclick = async () => {
   if (S.exporting || !S.frames.length) return;
@@ -438,6 +646,7 @@ $('#go').onclick = async () => {
   const n = S.frames.length;
   try {
     const outs = [];
+    if (pool.length) await poolFill(t, n);
     for (let i = 0; i < n; i++) { outs.push(outOf(i)); progress(0.3 * (i + 1) / n, `Memproses frame ${i + 1}/${n}`); if (i % 2) await sleep(0); check(t); }
     const w = outs[0].width, h = outs[0].height;
     let res;
@@ -462,18 +671,48 @@ function exportErr(e) {
   return 'Ekspor gagal: ' + m;
 }
 
+// Export with workers: waits until the pool has filled S.cache. Ends early when the pool falls back to the main thread.
+async function poolFill(t, n) {
+  while (pool.length) {
+    check(t);
+    if (halt === gen) throw new Error(haltMsg);
+    let k = 0; for (const c of S.cache) if (c) k++;
+    if (k === n) return;
+    progress(0.3 * k / n, `Memproses frame ${k}/${n}`);
+    feed(); await sleep(20);
+  }
+}
+// GIF encode and check in a throwaway worker, so Cancel stops it at once (terminate).
+// Null when no worker can run it; the caller then encodes on the main thread.
+function gifInWorker(frames, w, h, opt, t) {
+  if (!workerURL) return null;
+  let wk; try { wk = new Worker(workerURL); } catch (e) { return null; }
+  return new Promise((res, rej) => {
+    const end = () => { wk.terminate(); t.abort = null; };
+    t.abort = () => { end(); rej(new Error('CANCEL')); };
+    wk.onerror = e => { e.preventDefault(); end(); res(null); };
+    wk.onmessage = ({ data: m }) => {
+      if (m.t === 'tick') progress(0.3 + 0.6 * m.k / m.n, `Mengode GIF ${m.k}/${m.n}`);
+      else if (m.t === 'verify') progress(0.95, 'Memeriksa hasil…');
+      else { end(); if (m.t === 'err') rej(new Error(m.err)); else res(m); }
+    };
+    // Frames are copied, not transferred: they are still the preview cache.
+    wk.postMessage({ t: 'gif', frames, W: w, H: h, opt });
+  });
+}
 async function exportGIF(outs, w, h, t) {
   const thr = +$('#gThr').value, matte = $('#gMatte').checked ? unhex($('#gMatteC').value) : null;
   const frames = outs.map((o, i) => ({ rgba: o.data, delay: S.frames[i].delay }));
-  const bytes = await Core.encodeGIF(frames, w, h, { loop: S.loop, colors: +$('#gColors').value, dither: $('#gDither').checked, thr, matte, palette: $('input[name=gPal]:checked').value },
-    async (k, n) => { progress(0.3 + 0.6 * k / n, `Mengode GIF ${k}/${n}`); check(t); await sleep(0); });
-  progress(0.95, 'Memeriksa hasil…'); await sleep(0);
-  const d = Core.decodeGIF(bytes); let bad = 0;
-  if (d.frames.length === outs.length) d.frames.forEach((f, i) => { const s = outs[i].data; for (let p = 3; p < s.length; p += 4) if ((s[p] >= thr) !== (f.rgba[p] === 255)) bad++; });
-  const okN = d.frames.length === outs.length, okD = okN && d.frames.every((f, i) => f.delay === S.frames[i].delay), okL = d.loop === S.loop;
-  const okAll = okN && okD && okL && bad === 0;
-  return { blob: new Blob([bytes], { type: 'image/gif' }), ext: 'gif', w, h, frames: d.frames.length, ms: d.frames.reduce((s, f) => s + f.ms, 0), loop: loopTxt(d.loop),
-    ok: okAll, check: okAll ? `Diperiksa ulang: ${d.frames.length} frame, durasi tiap frame, loop, dan transparansi sama persis dengan pratinjau.` : `Ada selisih: frame ${d.frames.length}/${outs.length}, durasi ${okD ? 'cocok' : 'berbeda'}, loop ${okL ? 'cocok' : 'berbeda'}, ${bad} piksel transparansi berbeda.` };
+  const opt = { loop: S.loop, colors: +$('#gColors').value, dither: $('#gDither').checked, thr, matte, palette: $('input[name=gPal]:checked').value };
+  let r = await gifInWorker(frames, w, h, opt, t);
+  if (!r) {
+    const bytes = await Core.encodeGIF(frames, w, h, opt, async (k, n) => { progress(0.3 + 0.6 * k / n, `Mengode GIF ${k}/${n}`); check(t); await sleep(0); });
+    progress(0.95, 'Memeriksa hasil…'); await sleep(0);
+    r = { bytes, c: Core.checkGIF(bytes, frames, thr, S.loop) };
+  }
+  const { bytes, c } = r, okAll = c.okN && c.okD && c.okL && c.bad === 0;
+  return { blob: new Blob([bytes], { type: 'image/gif' }), ext: 'gif', w, h, frames: c.n, ms: c.ms, loop: loopTxt(c.loop),
+    ok: okAll, check: okAll ? `Diperiksa ulang: ${c.n} frame, durasi tiap frame, loop, dan transparansi sama persis dengan pratinjau.` : `Ada selisih: frame ${c.n}/${outs.length}, durasi ${c.okD ? 'cocok' : 'berbeda'}, loop ${c.okL ? 'cocok' : 'berbeda'}, ${c.bad} piksel transparansi berbeda.` };
 }
 async function webpSupported() {
   const c = document.createElement('canvas'); c.width = c.height = 2;
@@ -653,6 +892,7 @@ async function makeSample() {
   if (!cap.webp) { const r = $('input[name=fmt][value=webp]'); r.disabled = true; r.parentElement.title = 'Browser ini belum bisa membuat WebP'; }
   if (!cap.video) for (const v of ['webm', 'mp4']) { const r = $(`input[name=fmt][value=${v}]`); r.disabled = true; r.parentElement.title = 'Browser ini belum mendukung WebCodecs'; }
   setFmt(load('fmt', 'gif'));
+  startPool();
   requestAnimationFrame(tick);
   try { await makeSample(); } catch (e) { console.error(e); pill('Belum ada file'); }
 })();

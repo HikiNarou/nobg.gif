@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>nobg.gif</title>
-<meta name="description" content="Hapus latar GIF animasi langsung di browser: tepi halus tanpa halo, durasi dan loop tetap utuh. Ekspor ke GIF, WebP, WebM, atau MP4.">
+<meta name="description" content="Hapus latar GIF animasi atau video langsung di browser: tepi halus tanpa halo, durasi dan loop tetap utuh. Ekspor ke GIF, WebP, WebM, atau MP4.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
@@ -120,7 +120,10 @@ input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-rad
 .opts{margin-top:6px}
 .opts[hidden]{display:none}
 .oprow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
-.oprow>span{font-weight:500;font-size:15px;min-width:9em}
+.oprow>span,.oprow>label{font-weight:500;font-size:15px;min-width:9em}
+input[type=number]{min-height:44px;width:8em;border-radius:12px;border:1px solid var(--line);background:var(--surf);padding:0 12px;font-size:16px}
+dialog.panel{width:min(460px,calc(100vw - 32px));color:var(--ink);padding:20px}
+dialog::backdrop{background:rgb(6 34 46/.55)}
 .swb{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);cursor:pointer}
 .swb[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
 .exrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
@@ -157,11 +160,11 @@ input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-rad
 <header class="wrap top">
   <div>
     <h1>nobg.gif</h1>
-    <p class="lede">Penghapus latar GIF. Setiap frame dibersihkan dengan tepi halus tanpa halo, sementara urutan, durasi, dan loop animasi tetap sama. Ekspor ke GIF, WebP, WebM, atau MP4. Semua diproses di browser Anda, tidak ada file yang diunggah.</p>
+    <p class="lede">Penghapus latar GIF. Setiap frame dibersihkan dengan tepi halus tanpa halo, sementara urutan, durasi, dan loop animasi tetap sama. Bisa juga dari video MP4, WebM, atau MOV. Ekspor ke GIF, WebP, WebM, atau MP4. Semua diproses di browser Anda, tidak ada file yang diunggah.</p>
   </div>
   <div class="upl">
-    <label class="btn pri" for="file">Pilih GIF</label>
-    <input type="file" id="file" class="vh" accept="image/gif,image/webp,image/png,image/apng,.gif,.webp,.png,.apng">
+    <label class="btn pri" for="file">Pilih GIF atau video</label>
+    <input type="file" id="file" class="vh" accept="image/gif,image/webp,image/png,image/apng,video/mp4,video/webm,video/quicktime,.gif,.webp,.png,.apng,.mp4,.m4v,.webm,.mov,.mkv">
     <small>atau seret &amp; lepas, atau tempel (Ctrl+V)</small>
   </div>
 </header>
@@ -311,7 +314,17 @@ input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-rad
     </div>
   </div>
 </section>
-<footer class="wrap foot"><p style="margin:0 0 6px">nobg.gif 1.0 · kode sumber di <a href="https://github.com/HikiNarou/nobg.gif" style="color:inherit">github.com/HikiNarou/nobg.gif</a></p>Tips: periksa tepi pada latar hitam dan putih dengan zoom 2× atau 4×. GIF hanya mengenal transparansi penuh atau tidak sama sekali; untuk tepi semi-transparan yang halus gunakan WebP atau WebM.</footer>
+<footer class="wrap foot"><p style="margin:0 0 6px">nobg.gif 1.1 · kode sumber di <a href="https://github.com/HikiNarou/nobg.gif" style="color:inherit">github.com/HikiNarou/nobg.gif</a></p>Tips: periksa tepi pada latar hitam dan putih dengan zoom 2× atau 4×. GIF hanya mengenal transparansi penuh atau tidak sama sekali; untuk tepi semi-transparan yang halus gunakan WebP atau WebM.</footer>
+<dialog id="vd" class="panel" aria-labelledby="vdTitle">
+  <h2 id="vdTitle">Muat video</h2>
+  <p id="vdInfo"></p>
+  <div class="oprow"><label for="vdStart">Mulai (detik)</label><input type="number" id="vdStart" min="0" step="0.1"></div>
+  <div class="oprow"><label for="vdEnd">Selesai (detik)</label><input type="number" id="vdEnd" min="0" step="0.1"></div>
+  <div class="oprow"><label for="vdFps">Frame per detik</label><select id="vdFps"><option>10</option><option>12</option><option selected>15</option><option>20</option><option>24</option></select></div>
+  <p class="hint" id="vdEst" aria-live="polite"></p>
+  <div class="prog" id="vdProg" hidden><div class="bar"><i id="vdBar"></i></div><span id="vdTxt"></span></div>
+  <div class="exrow"><button class="btn pri" id="vdLoad" type="button">Muat</button><button class="btn" id="vdCancel" type="button">Batal</button></div>
+</dialog>
 <div class="dropveil" id="veil">Lepaskan untuk memuat file</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>/* core.js: pure processing (no DOM). GIF decode/encode, matting, resampling, WebP muxing. */
@@ -338,6 +351,13 @@ class Bytes {
 /* ---------- timing ---------- */
 // Browsers show GIF delays of 0 or 1 centisecond as 100 ms.
 const effMs = cs => (cs <= 1 ? 100 : cs * 10);
+// A dropped frame's display time goes to the kept frame before it, so total duration stays the same.
+function addDelay(f, cs) { f.ms += effMs(cs); f.delay = Math.min(65535, f.ms / 10); }
+// Size that keeps W×H×n stored pixels within maxPix (same aspect ratio; never upscales).
+function fitSize(W, H, n, maxPix) {
+  const f = Math.sqrt(maxPix / (W * H * n));
+  return f >= 1 ? [W, H] : [Math.max(1, Math.round(W * f)), Math.max(1, Math.round(H * f))];
+}
 
 /* ---------- GIF decoding ---------- */
 function lzwDecode(minCode, data, npix) {
@@ -383,7 +403,9 @@ function interlaceRows(h) {
 
 const GRAY_CT = (() => { const t = new Uint8Array(768); for (let i = 0; i < 256; i++) t[i * 3] = t[i * 3 + 1] = t[i * 3 + 2] = i; return t; })();
 
-function decodeGIF(input) {
+// opts limit memory before anything big is allocated: maxSide rejects (TOO_LARGE), maxFrames keeps every
+// step-th frame, maxPix downscales the stored frames. The work canvas stays full size for correct disposal.
+function decodeGIF(input, { maxPix = Infinity, maxFrames = Infinity, maxSide = Infinity } = {}) {
   const u8 = input instanceof Uint8Array ? input : new Uint8Array(input);
   if (u8.length < 13 || u8[0] !== 0x47 || u8[1] !== 0x49 || u8[2] !== 0x46 || u8[3] !== 0x38) throw new Error('NOT_GIF');
   const end = u8.length; let pos = 6;
@@ -434,9 +456,13 @@ function decodeGIF(input) {
   } catch (e) { truncated = true; }
   if (!raws.length) throw new Error('NO_FRAMES');
   if (!W || !H) { for (const r of raws) { W = Math.max(W, r.x + r.w); H = Math.max(H, r.y + r.h); } }
+  if (W > maxSide || H > maxSide || raws.some(r => r.w > maxSide || r.h > maxSide)) throw new Error('TOO_LARGE');
+  const n = raws.length, step = Math.max(1, Math.ceil(n / maxFrames));
+  const [W2, H2] = fitSize(W, H, Math.ceil(n / step), maxPix), scaled = W2 !== W || H2 !== H;
   const N = W * H, canvas = new Uint8ClampedArray(N * 4), frames = [];
   let prev = null, saved = null;
-  for (const r of raws) {
+  for (let i = 0; i < n; i++) {
+    const r = raws[i];
     if (prev) {
       if (prev.disp === 2) clearRect(canvas, W, H, prev.x, prev.y, prev.w, prev.h);
       else if (prev.disp === 3 && saved) canvas.set(saved);
@@ -461,10 +487,11 @@ function decodeGIF(input) {
       }
     }
     const delay = r.gce ? r.gce.delay : 0;
-    frames.push({ rgba: canvas.slice(), delay, ms: effMs(delay) });
+    if (i % step) addDelay(frames[frames.length - 1], delay);
+    else frames.push({ rgba: scaled ? scaleRGBA(canvas, W, H, W2, H2) : canvas.slice(), delay, ms: effMs(delay) });
     prev = { disp, x: r.x, y: r.y, w: r.w, h: r.h };
   }
-  return { width: W, height: H, frames, loop, truncated };
+  return { width: W2, height: H2, frames, loop, truncated, srcW: W, srcH: H, srcN: n };
 }
 function join(parts, total) {
   if (parts.length === 1) return parts[0];
@@ -782,6 +809,12 @@ function sharpen(out, W, H, amount, sigma) {
       if (Math.abs(d) > 2) out[o + c] = v + amount * d;
     }
   }
+}
+
+/* Brush overlay for one frame: strokes for this frame (f) win over strokes for all frames (g). 0 none, 1 keep, 2 remove. */
+function mergeOv(g, f) {
+  if (!f) return g; if (!g) return f;
+  const m = g.slice(); for (let p = 0; p < m.length; p++) if (f[p]) m[p] = f[p]; return m;
 }
 
 /* env: { keys:[{r,g,b}], cache:Map, plate:{rgb,lab}|null, ov:Uint8Array|null } */
@@ -1120,6 +1153,12 @@ async function encodeGIF(frames, W, H, opt, tick) {
   bw.u8(0x3B);
   return bw.out();
 }
+/* Re-reads an encoded GIF and compares it with the frames it was made from: count, delays, loop, 1-bit alpha at thr. */
+function checkGIF(bytes, frames, thr, loop) {
+  const d = decodeGIF(bytes), okN = d.frames.length === frames.length; let bad = 0;
+  if (okN) d.frames.forEach((f, i) => { const s = frames[i].rgba; for (let p = 3; p < s.length; p += 4) if ((s[p] >= thr) !== (f.rgba[p] === 255)) bad++; });
+  return { n: d.frames.length, ms: d.frames.reduce((s, f) => s + f.ms, 0), loop: d.loop, okN, okD: okN && d.frames.every((f, i) => f.delay === frames[i].delay), okL: d.loop === loop, bad };
+}
 
 /* ---------- WebP (animated) muxing ---------- */
 const s4 = (u, p) => String.fromCharCode(u[p], u[p + 1], u[p + 2], u[p + 3]);
@@ -1166,7 +1205,7 @@ function inspectWebP(u8) {
   return res;
 }
 
-return { Bytes, effMs, decodeGIF, lzwDecode, detectBackground, computePlate, processFrame, DEFAULTS, encodeGIF, lzwEncode, quantize, muxWebP, inspectWebP, webpChunks, scaleRGBA, lab, deltaE };
+return { Bytes, effMs, addDelay, fitSize, decodeGIF, lzwDecode, detectBackground, computePlate, processFrame, mergeOv, DEFAULTS, encodeGIF, checkGIF, lzwEncode, quantize, muxWebP, inspectWebP, webpChunks, scaleRGBA, lab, deltaE };
 })();
 
 </script>
@@ -1181,8 +1220,15 @@ const loopTxt = l => l === null || l === undefined ? 'putar 1×' : l === 0 ? 'lo
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const hex = (r, g, b) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
 const unhex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-const MAX_PIX = 48e6;
+// Memory limits, checked before big buffers are allocated.
+const MAX_PIX = 48e6;              // total stored pixels (width × height × frames); above this frames are downscaled
+const MAX_FRAMES = 1000;           // above this only every N-th frame is kept (total duration stays the same)
+const MAX_SIDE = 16384;            // width or height above this is rejected (TOO_LARGE)
+const MAX_FILE = 200 * 1024 * 1024; // file size checked before the file is read
+const LIMITS = { maxPix: MAX_PIX, maxFrames: MAX_FRAMES, maxSide: MAX_SIDE };
 const MB_URL = 'https://cdn.jsdelivr.net/npm/mediabunny@1.66.0/dist/bundles/mediabunny.min.mjs';
+const CORE_SRC = "/* core.js: pure processing (no DOM). GIF decode/encode, matting, resampling, WebP muxing. */\nconst Core = (() => {\n'use strict';\n\n/* ---------- byte writer ---------- */\nclass Bytes {\n  constructor(n = 1 << 16) { this.a = new Uint8Array(n); this.n = 0; }\n  ensure(k) {\n    if (this.n + k <= this.a.length) return;\n    let m = this.a.length * 2; while (m < this.n + k) m *= 2;\n    const b = new Uint8Array(m); b.set(this.a.subarray(0, this.n)); this.a = b;\n  }\n  u8(v) { this.ensure(1); this.a[this.n++] = v & 255; }\n  u16(v) { this.ensure(2); this.a[this.n++] = v & 255; this.a[this.n++] = (v >> 8) & 255; }\n  u24(v) { this.ensure(3); this.a[this.n++] = v & 255; this.a[this.n++] = (v >> 8) & 255; this.a[this.n++] = (v >> 16) & 255; }\n  u32(v) { this.ensure(4); for (let i = 0; i < 4; i++) this.a[this.n++] = (v >>> (8 * i)) & 255; }\n  str(s) { this.ensure(s.length); for (let i = 0; i < s.length; i++) this.a[this.n++] = s.charCodeAt(i); }\n  bytes(b, len = b.length) { this.ensure(len); this.a.set(len === b.length ? b : b.subarray(0, len), this.n); this.n += len; }\n  out() { return this.a.slice(0, this.n); }\n}\n\n/* ---------- timing ---------- */\n// Browsers show GIF delays of 0 or 1 centisecond as 100 ms.\nconst effMs = cs => (cs <= 1 ? 100 : cs * 10);\n// A dropped frame's display time goes to the kept frame before it, so total duration stays the same.\nfunction addDelay(f, cs) { f.ms += effMs(cs); f.delay = Math.min(65535, f.ms / 10); }\n// Size that keeps W\u00d7H\u00d7n stored pixels within maxPix (same aspect ratio; never upscales).\nfunction fitSize(W, H, n, maxPix) {\n  const f = Math.sqrt(maxPix / (W * H * n));\n  return f >= 1 ? [W, H] : [Math.max(1, Math.round(W * f)), Math.max(1, Math.round(H * f))];\n}\n\n/* ---------- GIF decoding ---------- */\nfunction lzwDecode(minCode, data, npix) {\n  const out = new Uint8Array(npix);\n  const clear = 1 << minCode, eoi = clear + 1;\n  const prefix = new Int16Array(4096), suffix = new Uint8Array(4096), first = new Uint8Array(4096), len = new Uint16Array(4096);\n  for (let i = 0; i < clear; i++) { prefix[i] = -1; suffix[i] = i; first[i] = i; len[i] = 1; }\n  let size = minCode + 1, mask = (1 << size) - 1, next = eoi + 1, prev = -1;\n  let acc = 0, bits = 0, dp = 0, op = 0;\n  const dl = data.length;\n  outer: while (op < npix) {\n    while (bits < size) { if (dp >= dl) break outer; acc |= data[dp++] << bits; bits += 8; }\n    const code = acc & mask; acc >>>= size; bits -= size;\n    if (code === clear) { size = minCode + 1; mask = (1 << size) - 1; next = eoi + 1; prev = -1; continue; }\n    if (code === eoi) break;\n    if (prev === -1) {\n      if (code >= clear) break;\n      out[op++] = code; prev = code; continue;\n    }\n    if (code > next || (code === next && next >= 4096)) break;\n    if (next < 4096) {\n      prefix[next] = prev;\n      suffix[next] = code < next ? first[code] : first[prev];\n      first[next] = first[prev];\n      len[next] = len[prev] + 1;\n      next++;\n      if (next === mask + 1 && size < 12) { size++; mask = (1 << size) - 1; }\n    }\n    const L = len[code], lim = Math.min(op + L, npix);\n    let k = code, o = op + L - 1;\n    while (o >= lim) { k = prefix[k]; o--; }\n    while (o >= op) { out[o--] = suffix[k]; k = prefix[k]; }\n    op = lim; prev = code;\n  }\n  return { idx: out, n: op };\n}\n\nfunction interlaceRows(h) {\n  const rows = new Int32Array(h); let j = 0;\n  for (const [s, st] of [[0, 8], [4, 8], [2, 4], [1, 2]]) for (let y = s; y < h; y += st) rows[j++] = y;\n  return rows;\n}\n\nconst GRAY_CT = (() => { const t = new Uint8Array(768); for (let i = 0; i < 256; i++) t[i * 3] = t[i * 3 + 1] = t[i * 3 + 2] = i; return t; })();\n\n// opts limit memory before anything big is allocated: maxSide rejects (TOO_LARGE), maxFrames keeps every\n// step-th frame, maxPix downscales the stored frames. The work canvas stays full size for correct disposal.\nfunction decodeGIF(input, { maxPix = Infinity, maxFrames = Infinity, maxSide = Infinity } = {}) {\n  const u8 = input instanceof Uint8Array ? input : new Uint8Array(input);\n  if (u8.length < 13 || u8[0] !== 0x47 || u8[1] !== 0x49 || u8[2] !== 0x46 || u8[3] !== 0x38) throw new Error('NOT_GIF');\n  const end = u8.length; let pos = 6;\n  const rd = () => { if (pos >= end) throw new Error('EOF'); return u8[pos++]; };\n  const rd16 = () => rd() | (rd() << 8);\n  const readSubs = () => {\n    const parts = []; let total = 0;\n    for (;;) {\n      if (pos >= end) return { data: join(parts, total), ok: false };\n      const n = u8[pos++];\n      if (n === 0) return { data: join(parts, total), ok: true };\n      const e = Math.min(end, pos + n);\n      parts.push(u8.subarray(pos, e)); total += e - pos;\n      const short = e < pos + n; pos = e;\n      if (short) return { data: join(parts, total), ok: false };\n    }\n  };\n  let W = rd16(), H = rd16();\n  const pk = rd(); rd(); rd();\n  let gct = null;\n  if (pk & 0x80) { const n = 3 * (2 << (pk & 7)); gct = u8.subarray(pos, Math.min(end, pos + n)); pos += n; }\n  const raws = []; let loop = null, gce = null, truncated = false;\n  try {\n    while (pos < end) {\n      const b = u8[pos++];\n      if (b === 0x3B) break;\n      if (b === 0x21) {\n        const label = rd();\n        const blk = readSubs(); const d = blk.data;\n        if (label === 0xF9 && d.length >= 4) gce = { disposal: (d[0] >> 2) & 7, trans: (d[0] & 1) ? d[3] : -1, delay: d[1] | (d[2] << 8) };\n        else if (label === 0xFF && d.length >= 14) {\n          const id = String.fromCharCode(...d.subarray(0, 11));\n          if ((id === 'NETSCAPE2.0' || id === 'ANIMEXTS1.0') && d[11] === 1) loop = d[12] | (d[13] << 8);\n        }\n        if (!blk.ok) { truncated = true; break; }\n      } else if (b === 0x2C) {\n        const x = rd16(), y = rd16(), w = rd16(), h = rd16(), p = rd();\n        let ct = gct;\n        if (p & 0x80) { const n = 3 * (2 << (p & 7)); if (pos + n > end) throw new Error('EOF'); ct = u8.subarray(pos, pos + n); pos += n; }\n        const minCode = rd();\n        const blk = readSubs();\n        raws.push({ x, y, w, h, ct, inter: !!(p & 0x40), minCode, data: blk.data, gce });\n        gce = null;\n        if (!blk.ok) { truncated = true; break; }\n      } else if (b === 0x00) { continue; }\n      else { truncated = true; break; }\n    }\n  } catch (e) { truncated = true; }\n  if (!raws.length) throw new Error('NO_FRAMES');\n  if (!W || !H) { for (const r of raws) { W = Math.max(W, r.x + r.w); H = Math.max(H, r.y + r.h); } }\n  if (W > maxSide || H > maxSide || raws.some(r => r.w > maxSide || r.h > maxSide)) throw new Error('TOO_LARGE');\n  const n = raws.length, step = Math.max(1, Math.ceil(n / maxFrames));\n  const [W2, H2] = fitSize(W, H, Math.ceil(n / step), maxPix), scaled = W2 !== W || H2 !== H;\n  const N = W * H, canvas = new Uint8ClampedArray(N * 4), frames = [];\n  let prev = null, saved = null;\n  for (let i = 0; i < n; i++) {\n    const r = raws[i];\n    if (prev) {\n      if (prev.disp === 2) clearRect(canvas, W, H, prev.x, prev.y, prev.w, prev.h);\n      else if (prev.disp === 3 && saved) canvas.set(saved);\n    }\n    const disp = r.gce ? r.gce.disposal : 0;\n    saved = disp === 3 ? canvas.slice() : null;\n    if (r.w > 0 && r.h > 0 && r.minCode >= 1 && r.minCode <= 11) {\n      const { idx, n } = lzwDecode(r.minCode, r.data, r.w * r.h);\n      const rows = r.inter ? interlaceRows(r.h) : null;\n      const ct = r.ct && r.ct.length >= 6 ? r.ct : GRAY_CT, ncol = (ct.length / 3) | 0;\n      const tr = r.gce ? r.gce.trans : -1;\n      for (let j = 0; j < r.h; j++) {\n        const yy = r.y + (rows ? rows[j] : j); if (yy >= H) continue;\n        const rowBase = j * r.w;\n        for (let i = 0; i < r.w; i++) {\n          const k = rowBase + i; if (k >= n) break;\n          const xx = r.x + i; if (xx >= W) break;\n          const ci = idx[k]; if (ci === tr || ci >= ncol) continue;\n          const o = (yy * W + xx) * 4;\n          canvas[o] = ct[ci * 3]; canvas[o + 1] = ct[ci * 3 + 1]; canvas[o + 2] = ct[ci * 3 + 2]; canvas[o + 3] = 255;\n        }\n      }\n    }\n    const delay = r.gce ? r.gce.delay : 0;\n    if (i % step) addDelay(frames[frames.length - 1], delay);\n    else frames.push({ rgba: scaled ? scaleRGBA(canvas, W, H, W2, H2) : canvas.slice(), delay, ms: effMs(delay) });\n    prev = { disp, x: r.x, y: r.y, w: r.w, h: r.h };\n  }\n  return { width: W2, height: H2, frames, loop, truncated, srcW: W, srcH: H, srcN: n };\n}\nfunction join(parts, total) {\n  if (parts.length === 1) return parts[0];\n  const o = new Uint8Array(total); let p = 0; for (const a of parts) { o.set(a, p); p += a.length; } return o;\n}\nfunction clearRect(c, W, H, x, y, w, h) {\n  for (let yy = Math.max(0, y); yy < Math.min(H, y + h); yy++) c.fill(0, (yy * W + Math.max(0, x)) * 4, (yy * W + Math.min(W, x + w)) * 4);\n}\n\n/* ---------- colour ---------- */\nconst LIN = new Float32Array(256);\nfor (let i = 0; i < 256; i++) { const c = i / 255; LIN[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }\nconst fl = t => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);\nfunction labOf(r, g, b, out, o) {\n  const R = LIN[r], G = LIN[g], B = LIN[b];\n  const fx = fl((0.4124564 * R + 0.3575761 * G + 0.1804375 * B) / 0.95047);\n  const fy = fl(0.2126729 * R + 0.7151522 * G + 0.0721750 * B);\n  const fz = fl((0.0193339 * R + 0.1191920 * G + 0.9503041 * B) / 1.08883);\n  out[o] = 116 * fy - 16; out[o + 1] = 500 * (fx - fy); out[o + 2] = 200 * (fy - fz);\n}\nlet labStore = new Float32Array(3 * 65536), labN = 0;\nconst labIdx = new Map();\nfunction labKey(key) {\n  let i = labIdx.get(key);\n  if (i === undefined) {\n    if (labIdx.size > 1500000) { labIdx.clear(); labN = 0; }\n    if ((labN + 1) * 3 > labStore.length) { const n = new Float32Array(labStore.length * 2); n.set(labStore); labStore = n; }\n    i = labN++; labOf(key >> 16, (key >> 8) & 255, key & 255, labStore, i * 3); labIdx.set(key, i);\n  }\n  return i * 3;\n}\nfunction lab(r, g, b) { const o = new Float32Array(3); labOf(r, g, b, o, 0); return o; }\nfunction deltaE(a, b) { const x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return Math.sqrt(x * x + y * y + z * z); }\nconst smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };\n\n/* ---------- background analysis ---------- */\nfunction detectBackground(frames, W, H) {\n  const pick = [];\n  const n = frames.length, m = Math.min(n, 6);\n  for (let i = 0; i < m; i++) pick.push(Math.round(i * (n - 1) / Math.max(1, m - 1)));\n  const bins = new Map(); let opaque = 0, transp = 0;\n  const samples = [];\n  const depth = Math.min(2, W, H);\n  const visit = (rgba, x, y) => {\n    const o = (y * W + x) * 4;\n    if (rgba[o + 3] < 128) { transp++; return; }\n    opaque++;\n    const r = rgba[o], g = rgba[o + 1], b = rgba[o + 2];\n    const k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);\n    let e = bins.get(k); if (!e) { e = [0, 0, 0, 0]; bins.set(k, e); }\n    e[0]++; e[1] += r; e[2] += g; e[3] += b;\n    if (samples.length < 40000) samples.push((r << 16) | (g << 8) | b);\n  };\n  for (const fi of [...new Set(pick)]) {\n    const rgba = frames[fi].rgba;\n    for (let d = 0; d < depth; d++) {\n      for (let x = 0; x < W; x++) { visit(rgba, x, d); visit(rgba, x, H - 1 - d); }\n      for (let y = depth; y < H - depth; y++) { visit(rgba, d, y); visit(rgba, W - 1 - d, y); }\n    }\n  }\n  const sorted = [...bins.values()].sort((a, b) => b[0] - a[0]);\n  const cl = [];\n  for (const e of sorted) {\n    const r = e[1] / e[0], g = e[2] / e[0], b = e[3] / e[0], L = lab(Math.round(r), Math.round(g), Math.round(b));\n    let best = null, bd = 12;\n    for (const c of cl) { const dd = deltaE(L, c.lab); if (dd < bd) { bd = dd; best = c; } }\n    if (best) { best.n += e[0]; best.r += e[1]; best.g += e[2]; best.b += e[3]; }\n    else if (cl.length < 12) cl.push({ n: e[0], r: e[1], g: e[2], b: e[3], lab: L });\n  }\n  const keys = cl.filter(c => c.n / Math.max(1, opaque) >= 0.05).sort((a, b) => b.n - a.n).slice(0, 3)\n    .map(c => ({ r: Math.round(c.r / c.n), g: Math.round(c.g / c.n), b: Math.round(c.b / c.n), share: c.n / opaque }));\n  const coverage = keys.reduce((s, k) => s + k.share, 0);\n  let tol = 12;\n  if (keys.length && samples.length) {\n    const kl = keys.map(k => lab(k.r, k.g, k.b));\n    const ds = [];\n    for (const v of samples) {\n      const L = lab(v >> 16, (v >> 8) & 255, v & 255); let mn = 1e9;\n      for (const k of kl) mn = Math.min(mn, deltaE(L, k));\n      if (mn < 30) ds.push(mn);\n    }\n    ds.sort((a, b) => a - b);\n    if (ds.length) tol = Math.round(Math.min(30, Math.max(8, ds[Math.floor(ds.length * 0.92)] + 6)));\n  }\n  return { keys, coverage, transparentShare: transp / Math.max(1, opaque + transp), tol };\n}\n\nfunction computePlate(frames, W, H) {\n  const N = W * H, n = frames.length, m = Math.min(n, 31), idx = [];\n  for (let i = 0; i < m; i++) idx.push(Math.round(i * (n - 1) / Math.max(1, m - 1)));\n  const rgb = new Uint8Array(N * 3), labA = new Float32Array(N * 3);\n  const lum = new Float32Array(m), ord = new Int32Array(m);\n  for (let p = 0; p < N; p++) {\n    let c = 0;\n    for (let j = 0; j < m; j++) {\n      const s = frames[idx[j]].rgba, o = p * 4;\n      if (s[o + 3] < 128) continue;\n      lum[c] = s[o] * 0.299 + s[o + 1] * 0.587 + s[o + 2] * 0.114; ord[c] = idx[j]; c++;\n    }\n    if (!c) continue;\n    for (let a = 1; a < c; a++) { const v = lum[a], f = ord[a]; let b = a - 1; while (b >= 0 && lum[b] > v) { lum[b + 1] = lum[b]; ord[b + 1] = ord[b]; b--; } lum[b + 1] = v; ord[b + 1] = f; }\n    const s = frames[ord[c >> 1]].rgba, o = p * 4;\n    rgb[p * 3] = s[o]; rgb[p * 3 + 1] = s[o + 1]; rgb[p * 3 + 2] = s[o + 2];\n    labOf(s[o], s[o + 1], s[o + 2], labA, p * 3);\n  }\n  // Blurred plate + per-pixel noise floor (median distance over frames) make the\n  // comparison robust against GIF dithering and palette shimmer between frames.\n  const blab = boxLab(labA, W, H), m2 = Math.min(n, 12), D = new Uint8Array(m2 * N), noise = new Float32Array(N), tmp = new Uint8Array(m2);\n  for (let j = 0; j < m2; j++) {\n    const L = boxLab(frameLab(frames[Math.round(j * (n - 1) / Math.max(1, m2 - 1))].rgba, N, labA), W, H);\n    for (let p = 0; p < N; p++) { const q = p * 3, a = L[q] - blab[q], b = L[q + 1] - blab[q + 1], c = L[q + 2] - blab[q + 2]; D[j * N + p] = Math.min(255, Math.round(Math.sqrt(a * a + b * b + c * c) * 4)); }\n  }\n  for (let p = 0; p < N; p++) { for (let j = 0; j < m2; j++) tmp[j] = D[j * N + p]; tmp.sort(); noise[p] = tmp[m2 >> 1] / 4; }\n  return { rgb, lab: labA, blab, noise };\n}\nfunction frameLab(rgba, N, fallback) {\n  const L = new Float32Array(N * 3);\n  for (let p = 0, o = 0; p < N; p++, o += 4) {\n    const q = p * 3;\n    if (rgba[o + 3] < 128) { L[q] = fallback[q]; L[q + 1] = fallback[q + 1]; L[q + 2] = fallback[q + 2]; continue; }\n    const li = labKey((rgba[o] << 16) | (rgba[o + 1] << 8) | rgba[o + 2]);\n    L[q] = labStore[li]; L[q + 1] = labStore[li + 1]; L[q + 2] = labStore[li + 2];\n  }\n  return L;\n}\nfunction boxLab(L, W, H) {\n  const T = new Float32Array(L.length), O = new Float32Array(L.length);\n  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {\n    const x0 = Math.max(0, x - 1), x1 = Math.min(W - 1, x + 1), q = (y * W + x) * 3, k = 1 / (x1 - x0 + 1);\n    for (let c = 0; c < 3; c++) { let v = 0; for (let xx = x0; xx <= x1; xx++) v += L[(y * W + xx) * 3 + c]; T[q + c] = v * k; }\n  }\n  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {\n    const y0 = Math.max(0, y - 1), y1 = Math.min(H - 1, y + 1), q = (y * W + x) * 3, k = 1 / (y1 - y0 + 1);\n    for (let c = 0; c < 3; c++) { let v = 0; for (let yy = y0; yy <= y1; yy++) v += T[(yy * W + x) * 3 + c]; O[q + c] = v * k; }\n  }\n  return O;\n}\n\n/* ---------- matting pipeline ---------- */\nconst DEFAULTS = Object.freeze({ mode: 'flood', tol: 12, edge: 2, shift: 0, feather: 0, decon: true, minIsland: 8, minHole: 0, sharpen: 20, denoise: 0, scale: 1, pixel: false });\n\nfunction flipSmall(bg, val, limit, W, H, prot, conn8, skipBorder) {\n  const N = W * H, seen = new Uint8Array(N), stack = new Int32Array(N), comp = new Int32Array(N);\n  for (let s0 = 0; s0 < N; s0++) {\n    if (seen[s0] || bg[s0] !== val) continue;\n    let sp = 0, cn = 0, protect = false, border = false;\n    stack[sp++] = s0; seen[s0] = 1;\n    while (sp) {\n      const p = stack[--sp]; comp[cn++] = p;\n      if (!protect && prot(p)) protect = true;\n      const x = p % W, y = (p - x) / W;\n      if (x === 0 || y === 0 || x === W - 1 || y === H - 1) border = true;\n      for (let dy = -1; dy <= 1; dy++) {\n        const yy = y + dy; if (yy < 0 || yy >= H) continue;\n        for (let dx = -1; dx <= 1; dx++) {\n          if (!dx && !dy) continue; if (!conn8 && dx && dy) continue;\n          const xx = x + dx; if (xx < 0 || xx >= W) continue;\n          const q = yy * W + xx;\n          if (!seen[q] && bg[q] === val) { seen[q] = 1; stack[sp++] = q; }\n        }\n      }\n    }\n    if (cn < limit && !protect && !(skipBorder && border)) for (let i = 0; i < cn; i++) bg[comp[i]] = 1 - val;\n  }\n}\n\nfunction chamfer(bg, W, H) {\n  const N = W * H, D = new Float32Array(N), S2 = Math.SQRT2;\n  for (let p = 0; p < N; p++) D[p] = bg[p] ? 0 : 1e9;\n  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {\n    const p = y * W + x; let v = D[p]; if (!v) continue;\n    if (x > 0) v = Math.min(v, D[p - 1] + 1);\n    if (y > 0) { v = Math.min(v, D[p - W] + 1); if (x > 0) v = Math.min(v, D[p - W - 1] + S2); if (x < W - 1) v = Math.min(v, D[p - W + 1] + S2); }\n    D[p] = v;\n  }\n  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {\n    const p = y * W + x; let v = D[p]; if (!v) continue;\n    if (x < W - 1) v = Math.min(v, D[p + 1] + 1);\n    if (y < H - 1) { v = Math.min(v, D[p + W] + 1); if (x < W - 1) v = Math.min(v, D[p + W + 1] + S2); if (x > 0) v = Math.min(v, D[p + W - 1] + S2); }\n    D[p] = v;\n  }\n  return D;\n}\n\nfunction morph(A, W, H, grow, square) {\n  const B = new Float32Array(A.length);\n  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {\n    const p = y * W + x; let v = A[p];\n    for (let dy = -1; dy <= 1; dy++) {\n      const yy = y + dy; if (yy < 0 || yy >= H) continue;\n      for (let dx = -1; dx <= 1; dx++) {\n        if ((!dx && !dy) || (!square && dx && dy)) continue;\n        const xx = x + dx; if (xx < 0 || xx >= W) continue;\n        const q = A[yy * W + xx];\n        v = grow ? (q > v ? q : v) : (q < v ? q : v);\n      }\n    }\n    B[p] = v;\n  }\n  return B;\n}\n\nfunction gaussBlur(A, W, H, sigma) {\n  if (sigma <= 0) return A;\n  const r = Math.max(1, Math.ceil(sigma * 2.5)), k = new Float32Array(2 * r + 1);\n  let s = 0; for (let i = -r; i <= r; i++) { k[i + r] = Math.exp(-(i * i) / (2 * sigma * sigma)); s += k[i + r]; }\n  for (let i = 0; i < k.length; i++) k[i] /= s;\n  const tmp = new Float32Array(A.length);\n  for (let y = 0; y < H; y++) { const b = y * W;\n    for (let x = 0; x < W; x++) { let v = 0; for (let i = -r; i <= r; i++) v += A[b + Math.min(W - 1, Math.max(0, x + i))] * k[i + r]; tmp[b + x] = v; } }\n  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {\n    let v = 0; for (let i = -r; i <= r; i++) v += tmp[Math.min(H - 1, Math.max(0, y + i)) * W + x] * k[i + r]; A[y * W + x] = v; }\n  return A;\n}\n\nfunction pad(col, valid, A, W, H, K, src) {\n  const N = W * H, mark = new Int32Array(N);\n  let front = [];\n  for (let p = 0; p < N; p++) {\n    if (!valid[p]) continue;\n    const x = p % W, y = (p - x) / W;\n    if ((x > 0 && !valid[p - 1]) || (x < W - 1 && !valid[p + 1]) || (y > 0 && !valid[p - W]) || (y < H - 1 && !valid[p + W])) front.push(p);\n  }\n  for (let layer = 1; layer <= K && front.length; layer++) {\n    const next = [];\n    for (const p of front) {\n      const x = p % W, y = (p - x) / W;\n      for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;\n        for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue;\n          const q = yy * W + xx; if (!valid[q] && mark[q] !== layer) { mark[q] = layer; next.push(q); } } }\n    }\n    const tmp = new Float32Array(next.length * 3);\n    next.forEach((q, i) => {\n      const x = q % W, y = (q - x) / W; let r = 0, g = 0, b = 0, c = 0;\n      for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;\n        for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue;\n          const s = yy * W + xx; if (valid[s]) { r += col[s * 3]; g += col[s * 3 + 1]; b += col[s * 3 + 2]; c++; } } }\n      tmp[i * 3] = r / c; tmp[i * 3 + 1] = g / c; tmp[i * 3 + 2] = b / c;\n    });\n    next.forEach((q, i) => { col[q * 3] = tmp[i * 3]; col[q * 3 + 1] = tmp[i * 3 + 1]; col[q * 3 + 2] = tmp[i * 3 + 2]; valid[q] = 1; });\n    front = next;\n  }\n  for (let p = 0; p < N; p++) if (A[p] > 0 && !valid[p]) { col[p * 3] = src[p * 4]; col[p * 3 + 1] = src[p * 4 + 1]; col[p * 3 + 2] = src[p * 4 + 2]; }\n}\n\nfunction bilateral(col, A, W, H, strength) {\n  const sr = 6 + strength * 0.28, inv = 1 / (2 * sr * sr), out = new Float32Array(col.length);\n  out.set(col);\n  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {\n    const p = y * W + x; if (A[p] <= 0) continue;\n    const cr = col[p * 3], cg = col[p * 3 + 1], cb = col[p * 3 + 2];\n    let r = 0, g = 0, b = 0, ws = 0;\n    for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;\n      for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue;\n        const q = yy * W + xx; if (A[q] <= 0) continue;\n        const qr = col[q * 3], qg = col[q * 3 + 1], qb = col[q * 3 + 2];\n        const d2 = ((qr - cr) ** 2 + (qg - cg) ** 2 + (qb - cb) ** 2) / 3;\n        const w = (dx && dy ? 0.45 : dx || dy ? 0.7 : 1) * Math.exp(-d2 * inv) * A[q];\n        r += qr * w; g += qg * w; b += qb * w; ws += w; } }\n    out[p * 3] = r / ws; out[p * 3 + 1] = g / ws; out[p * 3 + 2] = b / ws;\n  }\n  col.set(out);\n}\n\nfunction cubic(x) { x = Math.abs(x); return x < 1 ? 1.5 * x * x * x - 2.5 * x * x + 1 : x < 2 ? -0.5 * x * x * x + 2.5 * x * x - 4 * x + 2 : 0; }\nfunction weights1D(n, n2) {\n  const f = n2 / n, sc = f < 1 ? f : 1, sup = 2 / sc;\n  const start = new Int32Array(n2 + 1), idx = [], w = [];\n  for (let i = 0; i < n2; i++) {\n    start[i] = idx.length;\n    const c = (i + 0.5) / f - 0.5, lo = Math.ceil(c - sup), hi = Math.floor(c + sup);\n    let sum = 0; const s0 = idx.length;\n    for (let j = lo; j <= hi; j++) { const v = cubic((j - c) * sc); if (!v) continue; idx.push(Math.min(n - 1, Math.max(0, j))); w.push(v); sum += v; }\n    for (let k = s0; k < w.length; k++) w[k] /= sum;\n  }\n  start[n2] = idx.length;\n  return { start, idx: Int32Array.from(idx), w: Float32Array.from(w) };\n}\nfunction resample(src, W, H, W2, H2) {\n  const N = W * H, P = new Float32Array(N * 4);\n  for (let p = 0, o = 0; p < N; p++, o += 4) { const a = src[o + 3] / 255; P[o] = src[o] * a; P[o + 1] = src[o + 1] * a; P[o + 2] = src[o + 2] * a; P[o + 3] = src[o + 3]; }\n  const wx = weights1D(W, W2), wy = weights1D(H, H2);\n  const T = new Float32Array(W2 * H * 4);\n  for (let y = 0; y < H; y++) for (let i = 0; i < W2; i++) {\n    let r = 0, g = 0, b = 0, a = 0;\n    for (let k = wx.start[i]; k < wx.start[i + 1]; k++) { const o = (y * W + wx.idx[k]) * 4, w = wx.w[k]; r += P[o] * w; g += P[o + 1] * w; b += P[o + 2] * w; a += P[o + 3] * w; }\n    const o = (y * W2 + i) * 4; T[o] = r; T[o + 1] = g; T[o + 2] = b; T[o + 3] = a;\n  }\n  const out = new Uint8ClampedArray(W2 * H2 * 4);\n  for (let j = 0; j < H2; j++) for (let x = 0; x < W2; x++) {\n    let r = 0, g = 0, b = 0, a = 0;\n    for (let k = wy.start[j]; k < wy.start[j + 1]; k++) { const o = (wy.idx[k] * W2 + x) * 4, w = wy.w[k]; r += T[o] * w; g += T[o + 1] * w; b += T[o + 2] * w; a += T[o + 3] * w; }\n    const o = (j * W2 + x) * 4;\n    a = Math.min(255, Math.max(0, a));\n    if (a < 0.5) { out[o + 3] = 0; continue; }\n    const k = 255 / a; out[o] = r * k; out[o + 1] = g * k; out[o + 2] = b * k; out[o + 3] = a;\n  }\n  return out;\n}\nfunction nearest(src, W, H, W2, H2) {\n  const out = new Uint8ClampedArray(W2 * H2 * 4), u = new Uint32Array(src.buffer, src.byteOffset, W * H), v = new Uint32Array(out.buffer);\n  for (let j = 0; j < H2; j++) { const sy = Math.min(H - 1, Math.floor((j + 0.5) * H / H2));\n    for (let i = 0; i < W2; i++) v[j * W2 + i] = u[sy * W + Math.min(W - 1, Math.floor((i + 0.5) * W / W2))]; }\n  return out;\n}\nfunction sharpen(out, W, H, amount, sigma) {\n  const N = W * H, Cr = new Float32Array(N), Cg = new Float32Array(N), Cb = new Float32Array(N), Aa = new Float32Array(N);\n  for (let p = 0, o = 0; p < N; p++, o += 4) { const a = out[o + 3] / 255; Aa[p] = a; Cr[p] = out[o] * a; Cg[p] = out[o + 1] * a; Cb[p] = out[o + 2] * a; }\n  for (const ch of [Cr, Cg, Cb, Aa]) gaussBlur(ch, W, H, sigma);\n  for (let p = 0, o = 0; p < N; p++, o += 4) {\n    if (out[o + 3] === 0 || Aa[p] < 1e-4) continue;\n    const ia = 1 / Aa[p];\n    for (let c = 0; c < 3; c++) {\n      const v = out[o + c], bl = (c === 0 ? Cr : c === 1 ? Cg : Cb)[p] * ia, d = v - bl;\n      if (Math.abs(d) > 2) out[o + c] = v + amount * d;\n    }\n  }\n}\n\n/* Brush overlay for one frame: strokes for this frame (f) win over strokes for all frames (g). 0 none, 1 keep, 2 remove. */\nfunction mergeOv(g, f) {\n  if (!f) return g; if (!g) return f;\n  const m = g.slice(); for (let p = 0; p < m.length; p++) if (f[p]) m[p] = f[p]; return m;\n}\n\n/* env: { keys:[{r,g,b}], cache:Map, plate:{rgb,lab}|null, ov:Uint8Array|null } */\nfunction processFrame(src, W, H, s, env) {\n  const N = W * H, T = s.tol, R = s.pixel ? 0 : s.edge, ov = env.ov || null;\n  const plate = s.mode === 'plate' ? env.plate : null;\n  const keys = env.keys || [], kc = env.cache || new Map();\n  for (const k of keys) if (!k.lab) k.lab = lab(k.r, k.g, k.b);\n  const d = new Float32Array(N), tr = new Uint8Array(N);\n  const FL = plate ? boxLab(frameLab(src, N, plate.lab), W, H) : null, PL = plate ? plate.blab : null;\n  for (let p = 0, o = 0; p < N; p++, o += 4) {\n    if (src[o + 3] < 128) { tr[p] = 1; continue; }\n    const key = (src[o] << 16) | (src[o + 1] << 8) | src[o + 2];\n    if (plate) {\n      const q = p * 3, a = FL[q] - PL[q], b = FL[q + 1] - PL[q + 1], c = FL[q + 2] - PL[q + 2];\n      d[p] = Math.max(0, Math.sqrt(a * a + b * b + c * c) - 1.5 * plate.noise[p]);\n    } else {\n      let v = kc.get(key);\n      if (v === undefined) {\n        v = 1e9; const li = labKey(key);\n        for (const k of keys) { const a = labStore[li] - k.lab[0], b = labStore[li + 1] - k.lab[1], c = labStore[li + 2] - k.lab[2]; const e = Math.sqrt(a * a + b * b + c * c); if (e < v) v = e; }\n        kc.set(key, v);\n      }\n      d[p] = v;\n    }\n  }\n  const keep = p => ov !== null && ov[p] === 1 && !tr[p];\n  const forced = p => ov !== null && ov[p] === 2;\n  const bg = new Uint8Array(N);\n  if (s.mode === 'flood' && !plate) {\n    const q = new Int32Array(N); let qh = 0, qt = 0;\n    const push = p => { if (!bg[p] && !keep(p) && (tr[p] || d[p] <= T || forced(p))) { bg[p] = 1; q[qt++] = p; } };\n    for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); }\n    for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }\n    for (let p = 0; p < N; p++) if ((tr[p] || forced(p)) && !bg[p] && !keep(p)) { bg[p] = 1; q[qt++] = p; }\n    while (qh < qt) {\n      const p = q[qh++], x = p % W;\n      if (x > 0) push(p - 1); if (x < W - 1) push(p + 1); if (p >= W) push(p - W); if (p < N - W) push(p + W);\n    }\n  } else {\n    for (let p = 0; p < N; p++) bg[p] = keep(p) ? 0 : (tr[p] || forced(p) || d[p] <= T) ? 1 : 0;\n  }\n  if (s.minIsland > 0) flipSmall(bg, 0, s.minIsland, W, H, keep, true, false);\n  if (s.minHole > 0) flipSmall(bg, 1, s.minHole, W, H, p => tr[p] || forced(p), false, true);\n\n  const A = new Float32Array(N), col = new Float32Array(N * 3), valid = new Uint8Array(N);\n  for (let p = 0, o = 0; p < N; p++, o += 4) if (!bg[p]) { A[p] = 1; valid[p] = 1; col[p * 3] = src[o]; col[p * 3 + 1] = src[o + 1]; col[p * 3 + 2] = src[o + 2]; }\n\n  if (R > 0) {\n    const dist = chamfer(bg, W, H);\n    const rb = Math.max(2, Math.ceil(R) + 1), rf = Math.ceil(R) + 2, S2 = Math.max(6, T * 0.75);\n    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {\n      const p = y * W + x, isBg = bg[p];\n      if (!isBg) { if (dist[p] > R) continue; }\n      else {\n        if (tr[p] || forced(p)) continue;\n        let nb = false;\n        for (let dy = -1; dy <= 1 && !nb; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;\n          for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; if (!bg[yy * W + xx]) { nb = true; break; } } }\n        if (!nb) continue;\n      }\n      const o = p * 4, Cr = src[o], Cg = src[o + 1], Cb = src[o + 2];\n      let Br = 0, Bg = 0, Bb = 0, bn = 0;\n      if (plate) { Br = plate.rgb[p * 3]; Bg = plate.rgb[p * 3 + 1]; Bb = plate.rgb[p * 3 + 2]; bn = 1; }\n      else {\n        for (let dy = -rb; dy <= rb; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;\n          for (let dx = -rb; dx <= rb; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue;\n            const q = yy * W + xx; if (!bg[q] || tr[q] || forced(q) || d[q] > T) continue;\n            Br += src[q * 4]; Bg += src[q * 4 + 1]; Bb += src[q * 4 + 2]; bn++; } }\n        if (bn) { Br /= bn; Bg /= bn; Bb /= bn; }\n        else if (keys.length) {\n          let bk = keys[0], bd = 1e9; const L = lab(Cr, Cg, Cb);\n          for (const k of keys) { const e = deltaE(L, k.lab); if (e < bd) { bd = e; bk = k; } }\n          Br = bk.r; Bg = bk.g; Bb = bk.b; bn = 1;\n        }\n      }\n      if (!bn) continue;\n      // Core candidates (fully inside the subject) prefer the explanation with the highest alpha;\n      // without any core pixel nearby (hair-thin lines) unmix toward the farthest collinear colour.\n      let best = 1e18, bt = 1, bres = 1e18, Fr = Cr, Fg = Cg, Fb = Cb;\n      let best2 = 1e18, bt2 = 1, bres2 = 1e18, Fr2 = Cr, Fg2 = Cg, Fb2 = Cb;\n      for (let dy = -rf; dy <= rf; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;\n        for (let dx = -rf; dx <= rf; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue;\n          const q = yy * W + xx; if (q === p || bg[q]) continue;\n          const qr = src[q * 4], qg = src[q * 4 + 1], qb = src[q * 4 + 2];\n          const vr = qr - Br, vg = qg - Bg, vb = qb - Bb, vv = vr * vr + vg * vg + vb * vb;\n          if (vv < 64) continue;\n          let t = ((Cr - Br) * vr + (Cg - Bg) * vg + (Cb - Bb) * vb) / vv;\n          t = t < 0 ? 0 : t > 1 ? 1 : t;\n          const er = Cr - Br - t * vr, eg = Cg - Bg - t * vg, eb = Cb - Bb - t * vb, res = er * er + eg * eg + eb * eb;\n          const sp = (dx * dx + dy * dy) * 6;\n          if (dist[q] > R) { const cost = res + (1 - t) * 120 + sp; if (cost < best) { best = cost; bt = t; bres = res; Fr = qr; Fg = qg; Fb = qb; } }\n          else { const cost = res + t * 160 + sp; if (cost < best2) { best2 = cost; bt2 = t; bres2 = res; Fr2 = qr; Fg2 = qg; Fb2 = qb; } } } }\n      if (bres > 2500 && bres2 <= 2500) { best = best2; bt = bt2; bres = bres2; Fr = Fr2; Fg = Fg2; Fb = Fb2; }\n      let a, cr = Cr, cg = Cg, cb = Cb;\n      if (best >= 1e18 || bres > 2500) {\n        a = isBg ? 0 : smooth(T, T + S2, d[p]);\n      } else {\n        a = isBg ? Math.min(bt, 0.6) : bt;\n        if (a > 0.004 && a < 0.995 && s.decon) {\n          const w = smooth(0.12, 0.55, a);\n          const ur = Math.min(255, Math.max(0, Br + (Cr - Br) / a)), ug = Math.min(255, Math.max(0, Bg + (Cg - Bg) / a)), ub = Math.min(255, Math.max(0, Bb + (Cb - Bb) / a));\n          cr = Fr + (ur - Fr) * w; cg = Fg + (ug - Fg) * w; cb = Fb + (ub - Fb) * w;\n        }\n      }\n      if (a < 0.04) a = 0; else if (a > 0.97) a = 1;\n      A[p] = a;\n      if (a > 0) { valid[p] = 1; col[p * 3] = cr; col[p * 3 + 1] = cg; col[p * 3 + 2] = cb; }\n      else valid[p] = 0;\n    }\n  }\n  let AA = A;\n  if (s.shift) { const r = Math.abs(s.shift); for (let i = 0; i < r; i++) AA = morph(AA, W, H, s.shift > 0, i % 2 === 1); }\n  if (s.feather > 0 && !s.pixel) { gaussBlur(AA, W, H, s.feather); for (let p = 0; p < N; p++) if (AA[p] < 0.015) AA[p] = 0; }\n  pad(col, valid, AA, W, H, Math.max(0, s.shift) + Math.ceil((s.pixel ? 0 : s.feather) * 3) + 2, src);\n  if (s.denoise > 0 && !s.pixel) { bilateral(col, AA, W, H, s.denoise); if (s.denoise > 60) bilateral(col, AA, W, H, s.denoise - 40); }\n  let out = new Uint8ClampedArray(N * 4);\n  for (let p = 0, o = 0; p < N; p++, o += 4) {\n    const a = Math.round(AA[p] * 255); if (!a) continue;\n    out[o] = col[p * 3]; out[o + 1] = col[p * 3 + 1]; out[o + 2] = col[p * 3 + 2]; out[o + 3] = a;\n  }\n  let w2 = W, h2 = H;\n  if (s.scale && s.scale !== 1) {\n    w2 = Math.max(1, Math.round(W * s.scale)); h2 = Math.max(1, Math.round(H * s.scale));\n    out = s.pixel ? nearest(out, W, H, w2, h2) : resample(out, W, H, w2, h2);\n  }\n  if (s.sharpen > 0 && !s.pixel) sharpen(out, w2, h2, s.sharpen / 100 * 1.4, 0.75 * Math.max(1, s.scale || 1));\n  return { data: out, w: w2, h: h2 };\n}\n\nfunction scaleRGBA(src, W, H, W2, H2) { return resample(src, W, H, W2, H2); }\n\n/* ---------- palette quantization ---------- */\nconst WR = 2, WG = 4, WB = 3;\nfunction quantize(cnt, sr, sg, sb, K) {\n  const ids = []; for (let i = 0; i < cnt.length; i++) if (cnt[i]) ids.push(i);\n  const M = ids.length, R = new Float64Array(M), G = new Float64Array(M), B = new Float64Array(M), Wt = new Float64Array(M);\n  ids.forEach((i, k) => { Wt[k] = cnt[i]; R[k] = sr[i] / cnt[i]; G[k] = sg[i] / cnt[i]; B[k] = sb[i] / cnt[i]; });\n  if (M <= K) { const pal = new Uint8Array(M * 3); for (let k = 0; k < M; k++) { pal[k * 3] = Math.round(R[k]); pal[k * 3 + 1] = Math.round(G[k]); pal[k * 3 + 2] = Math.round(B[k]); } return pal; }\n  const perm = new Int32Array(M); for (let i = 0; i < M; i++) perm[i] = i;\n  const CH = [R, G, B], CW = [WR, WG, WB];\n  const stat = (lo, hi) => {\n    let w = 0; const s = [0, 0, 0], q = [0, 0, 0];\n    for (let i = lo; i < hi; i++) { const k = perm[i], ww = Wt[k]; w += ww; for (let c = 0; c < 3; c++) { const v = CH[c][k]; s[c] += ww * v; q[c] += ww * v * v; } }\n    let err = 0, ax = 0, bv = -1;\n    for (let c = 0; c < 3; c++) { const v = CW[c] * (q[c] - s[c] * s[c] / w); err += v; if (v > bv) { bv = v; ax = c; } }\n    return { lo, hi, w, err, ax };\n  };\n  const boxes = [stat(0, M)];\n  const pw = new Float64Array(M + 1), ps = [new Float64Array(M + 1), new Float64Array(M + 1), new Float64Array(M + 1)], pq = new Float64Array(M + 1);\n  while (boxes.length < K) {\n    let bi = -1, be = 0;\n    boxes.forEach((b, i) => { if (b.hi - b.lo >= 2 && b.err > be) { be = b.err; bi = i; } });\n    if (bi < 0) break;\n    const b = boxes[bi], ch = CH[b.ax];\n    const seg = Array.from(perm.subarray(b.lo, b.hi)).sort((x, y) => ch[x] - ch[y]); perm.set(seg, b.lo);\n    const n = b.hi - b.lo;\n    for (let i = 0; i < n; i++) {\n      const k = perm[b.lo + i], ww = Wt[k]; pw[i + 1] = pw[i] + ww; let qq = 0;\n      for (let c = 0; c < 3; c++) { const v = CH[c][k]; ps[c][i + 1] = ps[c][i] + ww * v; qq += CW[c] * ww * v * v; }\n      pq[i + 1] = pq[i] + qq;\n    }\n    let bestS = 1, bestE = Infinity;\n    for (let sIdx = 1; sIdx < n; sIdx++) {\n      let e = pq[sIdx] + (pq[n] - pq[sIdx]);\n      const wl = pw[sIdx], wr = pw[n] - pw[sIdx];\n      for (let c = 0; c < 3; c++) { const sl = ps[c][sIdx], srr = ps[c][n] - sl; e -= CW[c] * (sl * sl / wl + srr * srr / wr); }\n      if (e < bestE) { bestE = e; bestS = sIdx; }\n    }\n    boxes.splice(bi, 1, stat(b.lo, b.lo + bestS), stat(b.lo + bestS, b.hi));\n  }\n  const P = boxes.length, pr = new Float64Array(P), pg = new Float64Array(P), pb = new Float64Array(P);\n  boxes.forEach((b, i) => { let w = 0, r = 0, g = 0, bb = 0; for (let j = b.lo; j < b.hi; j++) { const k = perm[j], ww = Wt[k]; w += ww; r += ww * R[k]; g += ww * G[k]; bb += ww * B[k]; } pr[i] = r / w; pg[i] = g / w; pb[i] = bb / w; });\n  for (let it = 0; it < 3; it++) {\n    const ar = new Float64Array(P), ag = new Float64Array(P), ab = new Float64Array(P), aw = new Float64Array(P);\n    for (let k = 0; k < M; k++) {\n      let bi = 0, bd = Infinity;\n      for (let j = 0; j < P; j++) { const dr = R[k] - pr[j], dg = G[k] - pg[j], db = B[k] - pb[j]; const dd = WR * dr * dr + WG * dg * dg + WB * db * db; if (dd < bd) { bd = dd; bi = j; } }\n      const ww = Wt[k]; aw[bi] += ww; ar[bi] += ww * R[k]; ag[bi] += ww * G[k]; ab[bi] += ww * B[k];\n    }\n    for (let j = 0; j < P; j++) if (aw[j]) { pr[j] = ar[j] / aw[j]; pg[j] = ag[j] / aw[j]; pb[j] = ab[j] / aw[j]; }\n  }\n  const pal = new Uint8Array(P * 3);\n  for (let j = 0; j < P; j++) { pal[j * 3] = Math.round(pr[j]); pal[j * 3 + 1] = Math.round(pg[j]); pal[j * 3 + 2] = Math.round(pb[j]); }\n  return pal;\n}\nfunction nearestIdx(pal, r, g, b) {\n  let bi = 0, bd = Infinity;\n  for (let j = 0, n = pal.length / 3; j < n; j++) { const dr = r - pal[j * 3], dg = g - pal[j * 3 + 1], db = b - pal[j * 3 + 2]; const dd = WR * dr * dr + WG * dg * dg + WB * db * db; if (dd < bd) { bd = dd; bi = j; if (!dd) break; } }\n  return bi;\n}\n\n/* ---------- GIF encoding ---------- */\nfunction lzwEncode(indices, colorDepth, bw) {\n  const initCodeSize = Math.max(2, colorDepth);\n  bw.u8(initCodeSize);\n  const BITS = 12, HSIZE = 5003, MAXMAX = 4096;\n  const htab = new Int32Array(HSIZE).fill(-1), codetab = new Int32Array(HSIZE), accum = new Uint8Array(256);\n  let aCount = 0, curAccum = 0, curBits = 0;\n  const gInit = initCodeSize + 1, ClearCode = 1 << initCodeSize, EOFCode = ClearCode + 1;\n  let nBits = gInit, maxcode = (1 << nBits) - 1, freeEnt = ClearCode + 2, clearFlg = false;\n  const flush = () => { if (aCount > 0) { bw.u8(aCount); bw.bytes(accum, aCount); aCount = 0; } };\n  const charOut = c => { accum[aCount++] = c; if (aCount >= 254) flush(); };\n  const output = code => {\n    curAccum &= (1 << curBits) - 1;\n    curAccum = curBits > 0 ? (curAccum | (code << curBits)) : code;\n    curBits += nBits;\n    while (curBits >= 8) { charOut(curAccum & 0xff); curAccum >>= 8; curBits -= 8; }\n    if (freeEnt > maxcode || clearFlg) {\n      if (clearFlg) { nBits = gInit; maxcode = (1 << nBits) - 1; clearFlg = false; }\n      else { nBits++; maxcode = nBits === BITS ? MAXMAX : (1 << nBits) - 1; }\n    }\n    if (code === EOFCode) { while (curBits > 0) { charOut(curAccum & 0xff); curAccum >>= 8; curBits -= 8; } flush(); }\n  };\n  output(ClearCode);\n  let ent = indices[0];\n  const n = indices.length;\n  outer: for (let k = 1; k < n; k++) {\n    const c = indices[k], fcode = (c << BITS) + ent;\n    let i = (c << 4) ^ ent;\n    if (htab[i] === fcode) { ent = codetab[i]; continue; }\n    if (htab[i] >= 0) {\n      let disp = HSIZE - i; if (i === 0) disp = 1;\n      do { if ((i -= disp) < 0) i += HSIZE; if (htab[i] === fcode) { ent = codetab[i]; continue outer; } } while (htab[i] >= 0);\n    }\n    output(ent); ent = c;\n    if (freeEnt < MAXMAX) { codetab[i] = freeEnt++; htab[i] = fcode; }\n    else { htab.fill(-1); freeEnt = ClearCode + 2; clearFlg = true; output(ClearCode); }\n  }\n  output(ent); output(EOFCode);\n  bw.u8(0);\n}\n\n// Returns {x,y,w,h,px:Int32Array} where px = packed rgb or -1 (transparent).\nfunction prepFrame(rgba, W, H, thr, matte) {\n  let x0 = W, y0 = H, x1 = -1, y1 = -1;\n  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (rgba[(y * W + x) * 4 + 3] >= thr) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }\n  if (x1 < 0) return { x: 0, y: 0, w: 1, h: 1, px: Int32Array.of(-1) };\n  const w = x1 - x0 + 1, h = y1 - y0 + 1, px = new Int32Array(w * h);\n  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {\n    const o = ((y + y0) * W + x + x0) * 4, a = rgba[o + 3];\n    if (a < thr) { px[y * w + x] = -1; continue; }\n    let r = rgba[o], g = rgba[o + 1], b = rgba[o + 2];\n    if (matte && a < 255) { const t = a / 255; r = Math.round(r * t + matte[0] * (1 - t)); g = Math.round(g * t + matte[1] * (1 - t)); b = Math.round(b * t + matte[2] * (1 - t)); }\n    px[y * w + x] = (r << 16) | (g << 8) | b;\n  }\n  return { x: x0, y: y0, w, h, px };\n}\nfunction histAdd(h, px) {\n  for (let i = 0; i < px.length; i++) { const v = px[i]; if (v < 0) continue; const r = v >> 16, g = (v >> 8) & 255, b = v & 255, k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3); h.cnt[k]++; h.sr[k] += r; h.sg[k] += g; h.sb[k] += b; }\n}\nconst newHist = () => ({ cnt: new Uint32Array(32768), sr: new Float64Array(32768), sg: new Float64Array(32768), sb: new Float64Array(32768) });\nfunction exactPalette(list, K) {\n  const m = new Map();\n  for (const px of list) for (let i = 0; i < px.length; i++) { const v = px[i]; if (v >= 0 && !m.has(v)) { if (m.size >= K) return null; m.set(v, m.size); } }\n  const pal = new Uint8Array(m.size * 3); for (const [v, i] of m) { pal[i * 3] = v >> 16; pal[i * 3 + 1] = (v >> 8) & 255; pal[i * 3 + 2] = v & 255; }\n  return { pal, map: m };\n}\nfunction mapFrame(f, pal, exact, dither) {\n  const { w, h, px } = f, idx = new Uint8Array(w * h);\n  if (exact) { for (let i = 0; i < px.length; i++) idx[i] = px[i] < 0 ? 0 : exact.get(px[i]) + 1; return idx; }\n  if (!dither) {\n    const cache = new Map();\n    for (let i = 0; i < px.length; i++) { const v = px[i]; if (v < 0) continue; let j = cache.get(v); if (j === undefined) { j = nearestIdx(pal, v >> 16, (v >> 8) & 255, v & 255); cache.set(v, j); } idx[i] = j + 1; }\n    return idx;\n  }\n  const lut = new Int16Array(262144).fill(-1);\n  const er = new Float32Array((w + 2) * 3 * 2);\n  let cur = 0, nxt = (w + 2) * 3;\n  for (let y = 0; y < h; y++) {\n    er.fill(0, nxt, nxt + (w + 2) * 3);\n    const ltr = (y & 1) === 0;\n    for (let k = 0; k < w; k++) {\n      const x = ltr ? k : w - 1 - k, i = y * w + x, v = px[i];\n      if (v < 0) continue;\n      const e = cur + (x + 1) * 3;\n      const r = Math.min(255, Math.max(0, (v >> 16) + er[e])), g = Math.min(255, Math.max(0, ((v >> 8) & 255) + er[e + 1])), b = Math.min(255, Math.max(0, (v & 255) + er[e + 2]));\n      const lk = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);\n      let j = lut[lk]; if (j < 0) { j = nearestIdx(pal, r, g, b); lut[lk] = j; }\n      idx[i] = j + 1;\n      const dr = Math.max(-48, Math.min(48, r - pal[j * 3])), dg = Math.max(-48, Math.min(48, g - pal[j * 3 + 1])), db = Math.max(-48, Math.min(48, b - pal[j * 3 + 2]));\n      const dir = ltr ? 1 : -1;\n      const spread = (xx, base, f) => {\n        if (xx < 0 || xx >= w) return; const yy = base === cur ? y : y + 1; if (yy >= h || px[yy * w + xx] < 0) return;\n        const o = base + (xx + 1) * 3; er[o] += dr * f; er[o + 1] += dg * f; er[o + 2] += db * f;\n      };\n      spread(x + dir, cur, 7 / 16); spread(x - dir, nxt, 3 / 16); spread(x, nxt, 5 / 16); spread(x + dir, nxt, 1 / 16);\n    }\n    const t = cur; cur = nxt; nxt = t;\n  }\n  return idx;\n}\nfunction writeTable(bw, pal, bits, matte) {\n  const n = 1 << bits;\n  bw.u8(matte ? matte[0] : 0); bw.u8(matte ? matte[1] : 0); bw.u8(matte ? matte[2] : 0);\n  bw.bytes(pal);\n  for (let i = pal.length / 3 + 1; i < n; i++) { bw.u8(0); bw.u8(0); bw.u8(0); }\n}\nconst bitsFor = n => { let b = 1; while ((1 << b) < n) b++; return b; };\n\n/* frames: [{rgba, delay(cs)}]; opt: {loop:null|n, colors, dither, thr, matte:[r,g,b]|null, palette:'local'|'global'} */\nasync function encodeGIF(frames, W, H, opt, tick) {\n  const K = Math.max(2, Math.min(256, opt.colors || 256)) - 1;\n  const thr = Math.max(1, Math.min(255, opt.thr || 128)), matte = opt.matte || null;\n  const bw = new Bytes(1 << 20);\n  const preps = frames.map(f => prepFrame(f.rgba, W, H, thr, matte));\n  let gPal = null, gExact = null, gBits = 0;\n  if (opt.palette === 'global') {\n    const ex = exactPalette(preps.map(p => p.px), K);\n    if (ex) { gPal = ex.pal; gExact = ex.map; }\n    else { const h = newHist(); for (const p of preps) histAdd(h, p.px); gPal = quantize(h.cnt, h.sr, h.sg, h.sb, K); }\n    gBits = bitsFor(gPal.length / 3 + 1);\n  }\n  bw.str('GIF89a'); bw.u16(W); bw.u16(H);\n  bw.u8(gPal ? 0xF0 | (gBits - 1) : 0x70); bw.u8(0); bw.u8(0);\n  if (gPal) writeTable(bw, gPal, gBits, matte);\n  if (opt.loop !== null && opt.loop !== undefined) {\n    bw.u8(0x21); bw.u8(0xFF); bw.u8(11); bw.str('NETSCAPE2.0'); bw.u8(3); bw.u8(1); bw.u16(opt.loop); bw.u8(0);\n  }\n  for (let i = 0; i < preps.length; i++) {\n    const f = preps[i];\n    let pal = gPal, exact = gExact, bits = gBits, local = false;\n    if (!gPal) {\n      const ex = exactPalette([f.px], K);\n      if (ex) { pal = ex.pal; exact = ex.map; }\n      else { const h = newHist(); histAdd(h, f.px); pal = quantize(h.cnt, h.sr, h.sg, h.sb, K); exact = null; }\n      bits = bitsFor(pal.length / 3 + 1); local = true;\n    }\n    const idx = mapFrame(f, pal, exact, !!opt.dither && !exact);\n    bw.u8(0x21); bw.u8(0xF9); bw.u8(4); bw.u8((2 << 2) | 1); bw.u16(frames[i].delay); bw.u8(0); bw.u8(0);\n    bw.u8(0x2C); bw.u16(f.x); bw.u16(f.y); bw.u16(f.w); bw.u16(f.h);\n    if (local) { bw.u8(0x80 | (bits - 1)); writeTable(bw, pal, bits, matte); } else bw.u8(0);\n    lzwEncode(idx, bits, bw);\n    if (tick) await tick(i + 1, preps.length);\n  }\n  bw.u8(0x3B);\n  return bw.out();\n}\n/* Re-reads an encoded GIF and compares it with the frames it was made from: count, delays, loop, 1-bit alpha at thr. */\nfunction checkGIF(bytes, frames, thr, loop) {\n  const d = decodeGIF(bytes), okN = d.frames.length === frames.length; let bad = 0;\n  if (okN) d.frames.forEach((f, i) => { const s = frames[i].rgba; for (let p = 3; p < s.length; p += 4) if ((s[p] >= thr) !== (f.rgba[p] === 255)) bad++; });\n  return { n: d.frames.length, ms: d.frames.reduce((s, f) => s + f.ms, 0), loop: d.loop, okN, okD: okN && d.frames.every((f, i) => f.delay === frames[i].delay), okL: d.loop === loop, bad };\n}\n\n/* ---------- WebP (animated) muxing ---------- */\nconst s4 = (u, p) => String.fromCharCode(u[p], u[p + 1], u[p + 2], u[p + 3]);\nconst r32 = (u, p) => (u[p] | (u[p + 1] << 8) | (u[p + 2] << 16) | (u[p + 3] << 24)) >>> 0;\nfunction webpChunks(u8) {\n  if (u8.length < 20 || s4(u8, 0) !== 'RIFF' || s4(u8, 8) !== 'WEBP') throw new Error('NOT_WEBP');\n  const out = []; let p = 12;\n  while (p + 8 <= u8.length) {\n    const id = s4(u8, p), sz = r32(u8, p + 4);\n    if (id === 'ALPH' || id === 'VP8 ' || id === 'VP8L') out.push({ id, data: u8.subarray(p + 8, Math.min(u8.length, p + 8 + sz)) });\n    p += 8 + sz + (sz & 1);\n  }\n  if (!out.some(c => c.id !== 'ALPH')) throw new Error('NO_BITSTREAM');\n  return out;\n}\n// frames: [{bytes (still WebP), x, y (even), w, h}]. Each frame replaces its rectangle (no blending)\n// and is cleared to transparent afterwards, so cropped frames composite exactly like full ones.\nfunction muxWebP(frames, W, H, durs, loop) {\n  const bw = new Bytes(1 << 20);\n  bw.str('RIFF'); bw.u32(0); bw.str('WEBP');\n  bw.str('VP8X'); bw.u32(10); bw.u8(0x10 | 0x02); bw.u24(0); bw.u24(W - 1); bw.u24(H - 1);\n  bw.str('ANIM'); bw.u32(6); bw.u32(0); bw.u16(loop);\n  frames.forEach((f, i) => {\n    const ch = webpChunks(f.bytes);\n    const size = 16 + ch.reduce((s, c) => s + 8 + c.data.length + (c.data.length & 1), 0);\n    bw.str('ANMF'); bw.u32(size); bw.u24(f.x >> 1); bw.u24(f.y >> 1); bw.u24(f.w - 1); bw.u24(f.h - 1);\n    bw.u24(Math.max(1, Math.min(0xFFFFFF, Math.round(durs[i])))); bw.u8(0x03);\n    for (const c of ch) { bw.str(c.id); bw.u32(c.data.length); bw.bytes(c.data); if (c.data.length & 1) bw.u8(0); }\n  });\n  const out = bw.out(); const sz = out.length - 8;\n  out[4] = sz & 255; out[5] = (sz >> 8) & 255; out[6] = (sz >> 16) & 255; out[7] = (sz >>> 24) & 255;\n  return out;\n}\nfunction inspectWebP(u8) {\n  const res = { frames: 0, durs: [], loop: null, animated: false };\n  let p = 12;\n  while (p + 8 <= u8.length) {\n    const id = s4(u8, p), sz = r32(u8, p + 4);\n    if (id === 'ANIM') { res.loop = u8[p + 12] | (u8[p + 13] << 8); res.animated = true; }\n    if (id === 'ANMF') { res.frames++; res.durs.push(u8[p + 20] | (u8[p + 21] << 8) | (u8[p + 22] << 16)); }\n    p += 8 + sz + (sz & 1);\n  }\n  res.sizeOk = r32(u8, 4) === u8.length - 8;\n  return res;\n}\n\nreturn { Bytes, effMs, addDelay, fitSize, decodeGIF, lzwDecode, detectBackground, computePlate, processFrame, mergeOv, DEFAULTS, encodeGIF, checkGIF, lzwEncode, quantize, muxWebP, inspectWebP, webpChunks, scaleRGBA, lab, deltaE };\n})();\n\n";   // build.py puts the source of core.js here as a string, for the Web Workers
+const POOL_N = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 
 const S = {
   name: '', size: 0, W: 0, H: 0, frames: [], loop: null, sample: false,
@@ -1207,6 +1253,9 @@ function sniff(u8) {
   if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4E) return 'image/png';
   if (u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[8] === 0x57 && u8[9] === 0x45) return 'image/webp';
   if (u8[0] === 0xFF && u8[1] === 0xD8) return 'image/jpeg';
+  // ISO-BMFF ('ftyp' at 4) is MP4/MOV video, except AVIF/HEIF stills, which stay with the image decoder.
+  if (u8[4] === 0x66 && u8[5] === 0x74 && u8[6] === 0x79 && u8[7] === 0x70) return /^(avi|hei|mif|msf)/.test(String.fromCharCode(u8[8], u8[9], u8[10], u8[11])) ? '' : 'video/mp4';
+  if (u8[0] === 0x1A && u8[1] === 0x45 && u8[2] === 0xDF && u8[3] === 0xA3) return 'video/webm';
   return '';
 }
 async function decodeOther(u8, type) {
@@ -1215,52 +1264,66 @@ async function decodeOther(u8, type) {
   if ('ImageDecoder' in window && await ImageDecoder.isTypeSupported(t).catch(() => false)) {
     const dec = new ImageDecoder({ data: u8, type: t });
     await dec.completed; await dec.tracks.ready;
-    const tr = dec.tracks.selectedTrack, n = Math.max(1, tr.frameCount);
-    let W = 0, H = 0, cv, cx; const frames = [];
+    const tr = dec.tracks.selectedTrack, n = Math.max(1, tr.frameCount), step = Math.ceil(n / MAX_FRAMES);
+    const first = (await dec.decode({ frameIndex: 0 })).image, W = first.displayWidth, H = first.displayHeight; first.close();
+    if (W > MAX_SIDE || H > MAX_SIDE) { dec.close(); throw new Error('TOO_LARGE'); }
+    const [W2, H2] = Core.fitSize(W, H, Math.ceil(n / step), MAX_PIX), cx = smallCanvas(W2, H2), frames = [];
     for (let i = 0; i < n; i++) {
       const { image } = await dec.decode({ frameIndex: i });
-      if (!cv) { W = image.displayWidth; H = image.displayHeight; cv = document.createElement('canvas'); cv.width = W; cv.height = H; cx = cv.getContext('2d', { willReadFrequently: true }); }
-      cx.clearRect(0, 0, W, H); cx.drawImage(image, 0, 0, W, H);
       const cs = Math.max(0, Math.round((image.duration || 0) / 10000));
-      frames.push({ rgba: cx.getImageData(0, 0, W, H).data, delay: cs, ms: Core.effMs(cs) });
+      if (i % step) Core.addDelay(frames[frames.length - 1], cs);
+      else { cx.clearRect(0, 0, W2, H2); cx.drawImage(image, 0, 0, W2, H2); frames.push({ rgba: cx.getImageData(0, 0, W2, H2).data, delay: cs, ms: Core.effMs(cs) }); }
       image.close();
     }
     dec.close();
     const rc = tr.repetitionCount;
-    return { width: W, height: H, frames, loop: n < 2 ? null : rc === Infinity ? 0 : rc > 0 ? rc : null, truncated: false };
+    return { width: W2, height: H2, frames, loop: n < 2 ? null : rc === Infinity ? 0 : rc > 0 ? rc : null, truncated: false, srcW: W, srcH: H, srcN: n };
   }
-  const bmp = await createImageBitmap(new Blob([u8], { type: t }));
-  const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
-  const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0);
-  return { width: bmp.width, height: bmp.height, frames: [{ rgba: cx.getImageData(0, 0, bmp.width, bmp.height).data, delay: 0, ms: 100 }], loop: null, truncated: false };
+  const bmp = await createImageBitmap(new Blob([u8], { type: t })), W = bmp.width, H = bmp.height;
+  if (W > MAX_SIDE || H > MAX_SIDE) { bmp.close(); throw new Error('TOO_LARGE'); }
+  const [W2, H2] = Core.fitSize(W, H, 1, MAX_PIX), cx = smallCanvas(W2, H2); cx.drawImage(bmp, 0, 0, W2, H2); bmp.close();
+  return { width: W2, height: H2, frames: [{ rgba: cx.getImageData(0, 0, W2, H2).data, delay: 0, ms: 100 }], loop: null, truncated: false, srcW: W, srcH: H, srcN: 1 };
+}
+function smallCanvas(w, h) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.imageSmoothingQuality = 'high'; return cx;
 }
 function errText(e) {
   const m = String(e && e.message || e);
-  if (m === 'NOT_GIF' || m === 'NOT_IMAGE') return 'Format file tidak dikenali. Pilih file GIF (WebP atau PNG animasi juga bisa).';
-  if (m === 'NO_FRAMES') return 'GIF ini tidak berisi frame gambar yang bisa dibaca.';
+  if (m === 'NOT_GIF' || m === 'NOT_IMAGE') return 'Format file tidak dikenali. Pilih file GIF, WebP atau PNG animasi, atau video MP4, WebM, atau MOV.';
+  if (m === 'NO_FRAMES') return 'File ini tidak berisi frame gambar yang bisa dibaca.';
+  if (m === 'MB_LOAD') return 'Modul video tidak bisa dimuat (perlu koneksi ke cdn.jsdelivr.net). Periksa koneksi lalu coba lagi. File GIF, WebP, dan PNG tetap bisa dibuka tanpa koneksi.';
+  if (m === 'NOT_VIDEO') return 'Video ini tidak bisa dibaca. Format yang didukung: MP4, WebM, dan MOV.';
+  if (m === 'NO_VIDEO') return 'File ini tidak berisi trek video.';
+  if (m === 'NO_DECODER') return `Browser ini tidak bisa membaca kodek video ini${e.codec ? ` (${e.codec.toUpperCase()})` : ''}. Coba Chrome atau Edge versi terbaru, atau ubah videonya ke MP4 (H.264) atau WebM (VP9).`;
+  if (m === 'TOO_LARGE') return `Ukuran gambar terlalu besar. Lebar dan tinggi maksimal ${MAX_SIDE} px agar browser tidak kehabisan memori.`;
   return 'File tidak bisa dibaca: ' + m;
 }
 async function loadBytes(u8, name, type, sample) {
   if (S.exporting) { toast('Tunggu ekspor selesai sebelum memuat file baru.'); return; }
   pill('Membaca file…');
   let dec;
-  try { dec = sniff(u8) === 'image/gif' ? Core.decodeGIF(u8) : await decodeOther(u8, type); }
-  catch (e) { if (!/^(NOT_GIF|NOT_IMAGE|NO_FRAMES)$/.test(e.message)) console.error(e); alertMsg(errText(e)); if (S.frames.length) showReady(); else pill('Belum ada file'); return; }
-  let { width: W, height: H, frames } = dec; const notes = [];
+  try { dec = sniff(u8) === 'image/gif' ? Core.decodeGIF(u8, LIMITS) : await decodeOther(u8, type); }
+  catch (e) { loadFail(e); return; }
+  useDecoded(dec, name, u8.length, sample);
+}
+function loadFail(e) {
+  if (!/^(NOT_GIF|NOT_IMAGE|NO_FRAMES|TOO_LARGE|MB_LOAD|NOT_VIDEO|NO_VIDEO|NO_DECODER)$/.test(e.message)) console.error(e);
+  alertMsg(errText(e)); idlePill();
+}
+function idlePill() { if (S.frames.length) showReady(); else pill('Belum ada file'); }
+// Decoders already applied the limits; only the user notes are made here.
+function useDecoded(dec, name, size, sample) {
+  const { width: W, height: H, frames } = dec, notes = [], thinned = dec.srcN > frames.length;
   if (dec.truncated) notes.push('File ini tampak terpotong atau sedikit rusak; semua frame yang terbaca tetap dimuat.');
-  const total = W * H * frames.length;
-  if (total > MAX_PIX) {
-    const f = Math.sqrt(MAX_PIX / total), W2 = Math.max(1, Math.round(W * f)), H2 = Math.max(1, Math.round(H * f));
-    for (const fr of frames) fr.rgba = Core.scaleRGBA(fr.rgba, W, H, W2, H2);
-    notes.push(`GIF ini sangat besar (${frames.length} frame, ${W}×${H}), jadi resolusinya diperkecil ke ${W2}×${H2} agar muat di memori browser. Jumlah frame dan durasinya tetap.`);
-    W = W2; H = H2;
-  }
-  Object.assign(S, { name, size: u8.length, W, H, frames, loop: dec.loop, sample, plate: null, ovG: null, ovF: new Map(), undo: [], cur: 0, acc: 0 });
+  if (thinned) notes.push(`Animasi ini punya ${dec.srcN} frame, jadi hanya ${frames.length} frame yang disimpan (frame yang dilewati digabung ke durasi frame sebelumnya) agar muat di memori browser. Durasi totalnya tetap.`);
+  if (W !== dec.srcW || H !== dec.srcH) notes.push(`Animasi ini sangat besar (${dec.srcN} frame, ${dec.srcW}×${dec.srcH}), jadi resolusinya diperkecil ke ${W}×${H} agar muat di memori browser. ${thinned ? 'Durasinya' : 'Jumlah frame dan durasinya'} tetap.`);
+  Object.assign(S, { name, size, W, H, frames, loop: dec.loop, sample, plate: null, ovG: null, ovF: new Map(), undo: [], cur: 0, acc: 0 });
   S.view.zoom = 'fit'; S.view.px = S.view.py = 0; $$('input[name=zoom]').forEach(r => r.checked = r.value === 'fit');
   autoSettings(true, notes);
   alertMsg(notes.join(' '), true);
   $('#sampleTag').hidden = !sample;
-  cvB.width = cvO.width = W; cvB.height = cvO.height = H;
+  cvB.width = cvO.width = W; cvB.height = cvO.height = H; cxA.clearRect(0, 0, cvA.width, cvA.height);
   renderInfo(); buildTimeline(); updUndo();
   invalidate(); layout(); draw();
 }
@@ -1278,8 +1341,101 @@ function autoSettings(fresh, notes) {
 }
 async function loadFile(file) {
   if (!file) return;
-  try { await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name || 'animasi.gif', file.type, false); }
+  if (vdBusy) { toast('Selesaikan atau batalkan pemuatan video dulu.'); return; }
+  try {
+    const t = sniff(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+    if (t ? t.startsWith('video/') : file.type.startsWith('video/')) return await loadVideo(file);
+    if (file.size > MAX_FILE) { alertMsg(`File terlalu besar (${fmtBytes(file.size)}). Ukuran maksimal ${fmtBytes(MAX_FILE)} agar browser tidak kehabisan memori.`); return; }
+    await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name || 'animasi.gif', file.type, false);
+  }
   catch (e) { console.error(e); alertMsg(errText(e)); }
+}
+
+// Video (MP4, WebM, MOV) via mediabunny. It reads the file in chunks, so MAX_FILE does not apply.
+// Flow: probe → the user picks a trim range and fps in #vd → only those frames are decoded, already downscaled.
+const vd = $('#vd');
+let vdBusy = false, vdTok = null, vdV = null;
+async function openVideo(MB, file) {
+  const input = new MB.Input({ formats: MB.ALL_FORMATS, source: new MB.BlobSource(file) });
+  try {
+    if (!(await input.canRead())) throw new Error('NOT_VIDEO');
+    const track = await input.getPrimaryVideoTrack();
+    if (!track) throw new Error('NO_VIDEO');
+    if (!(await track.canDecode())) throw Object.assign(new Error('NO_DECODER'), { codec: await track.getCodec() });
+    const [W, H, t0, t1] = await Promise.all([track.getDisplayWidth(), track.getDisplayHeight(), track.getFirstTimestamp(), track.computeDuration()]);
+    return { input, track, W, H, t0, dur: t1 - t0 };
+  } catch (e) { input.dispose(); throw e; }
+}
+// One frame per 1/fps s; a range that needs more than MAX_FRAMES gets MAX_FRAMES spread evenly. w×h keeps them within MAX_PIX.
+function videoPlan(W, H, len, fps) {
+  const want = Math.max(1, Math.round(len * fps)), n = Math.min(want, MAX_FRAMES), [w, h] = Core.fitSize(W, H, n, MAX_PIX);
+  return { want, n, w, h, step: want > MAX_FRAMES ? len / n : 1 / fps };
+}
+async function decodeVideo(file, { start, end, fps }, t) {
+  const MB = await loadMB(), v = await openVideo(MB, file);
+  try {
+    const { want, n, w, h, step } = videoPlan(v.W, v.H, end - start, fps);
+    // Frames are scaled while drawn (CanvasSink), never decoded to full size first. poolSize 1: pixels are copied out before the next frame.
+    const sink = new MB.CanvasSink(v.track, { width: w, height: h, fit: 'fill', alpha: true, poolSize: 1 });
+    // +1 ms so float error never lands just before a frame's start and returns the frame before it.
+    const times = Array.from({ length: n }, (_, i) => v.t0 + start + i * step + 1e-3);
+    const frames = []; let i = 0, last = null;
+    vdProgress(0, n);
+    for await (const wc of sink.canvasesAtTimestamps(times)) {
+      check(t);
+      const cs = Math.round((i + 1) * step * 100) - Math.round(i * step * 100); // per-frame rounding, exact in total
+      i++;
+      // A repeated source frame (video slower than fps) or a gap only lengthens the frame before it.
+      if (!wc || wc.timestamp === last) { if (frames.length) Core.addDelay(frames[frames.length - 1], cs); }
+      else { last = wc.timestamp; frames.push({ rgba: wc.canvas.getContext('2d').getImageData(0, 0, w, h).data, delay: cs, ms: Core.effMs(cs) }); }
+      vdProgress(i, n);
+    }
+    check(t);
+    if (!frames.length) throw new Error('NO_FRAMES');
+    return { width: w, height: h, frames, loop: 0, truncated: false, srcW: v.W, srcH: v.H, srcN: want > MAX_FRAMES ? want : frames.length };
+  } finally { v.input.dispose(); }
+}
+function vdProgress(i, n) {
+  $('#vdProg').hidden = false; $('#vdBar').style.width = Math.round(i / n * 100) + '%';
+  $('#vdTxt').textContent = `${i}/${n} frame`; pill(`Memuat video… ${i}/${n} frame`);
+}
+function vdRange() {
+  const s = +$('#vdStart').value, e = +$('#vdEnd').value;
+  return s >= 0 && e > s && e <= vdV.dur + 0.01 ? { start: s, end: Math.min(e, vdV.dur), fps: +$('#vdFps').value } : null;
+}
+function vdEstimate() {
+  const r = vdRange(); $('#vdLoad').disabled = !r;
+  if (!r) { $('#vdEst').textContent = `Rentang tidak valid: mulai dari 0, selesai lebih besar dari mulai dan paling lama ${nf2.format(vdV.dur)} detik.`; return; }
+  const len = r.end - r.start, p = videoPlan(vdV.W, vdV.H, len, r.fps);
+  $('#vdEst').textContent = `Perkiraan: ${p.n} frame · ${p.w}×${p.h} px · memori frame ≈ ${fmtBytes(p.w * p.h * 4 * p.n)}`
+    + (p.want > MAX_FRAMES ? `. Rentang ini butuh ${p.want} frame, jadi dibatasi ${MAX_FRAMES} frame (≈ ${nf1.format(p.n / len)} fps).` : '');
+}
+['#vdStart', '#vdEnd', '#vdFps'].forEach(s => $(s).addEventListener('input', vdEstimate));
+$('#vdCancel').onclick = () => vd.close();
+vd.addEventListener('close', () => { if (vdTok) vdTok.cancel = true; });
+function askVideo(v, name) {
+  vdV = v;
+  $('#vdInfo').textContent = `${name} · ${v.W}×${v.H} px · ${fmtSec(v.dur * 1000)}`;
+  $('#vdStart').max = $('#vdEnd').max = v.dur;
+  $('#vdStart').value = 0; $('#vdEnd').value = Math.floor(Math.min(5, v.dur) * 100) / 100; $('#vdFps').value = '15';
+  $$('#vd input, #vd select, #vdLoad').forEach(el => el.disabled = false); $('#vdProg').hidden = true;
+  vdEstimate(); vd.showModal();
+  return new Promise(res => { $('#vdLoad').onclick = () => res(vdRange()); vd.addEventListener('close', () => res(null), { once: true }); });
+}
+async function loadVideo(file) {
+  if (S.exporting) { toast('Tunggu ekspor selesai sebelum memuat file baru.'); return; }
+  vdBusy = true; pill('Membaca video…');
+  try {
+    let v;
+    try { v = await openVideo(await loadMB(), file); v.input.dispose(); }
+    catch (e) { loadFail(e); return; }
+    const r = await askVideo(v, file.name || 'video');
+    if (!r) { idlePill(); return; }
+    $$('#vd input, #vd select, #vdLoad').forEach(el => el.disabled = true);
+    vdTok = { cancel: false };
+    try { useDecoded(await decodeVideo(file, r, vdTok), file.name || 'video', file.size, false); }
+    catch (e) { if (e.message === 'CANCEL') { toast('Pemuatan video dibatalkan.'); idlePill(); } else loadFail(e); }
+  } finally { vdTok = null; vdBusy = false; vd.close(); }
 }
 $('#file').addEventListener('change', e => { loadFile(e.target.files[0]); e.target.value = ''; });
 let dragN = 0;
@@ -1287,7 +1443,7 @@ addEventListener('dragenter', e => { if ([...(e.dataTransfer?.types || [])].incl
 addEventListener('dragleave', () => { dragN = Math.max(0, dragN - 1); if (!dragN) $('#veil').classList.remove('on'); });
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); dragN = 0; $('#veil').classList.remove('on'); const f = e.dataTransfer?.files?.[0]; if (f) loadFile(f); });
-addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); loadFile(f); } });
+addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => /^(image|video)\//.test(f.type)); if (f) { e.preventDefault(); loadFile(f); } });
 
 function renderInfo() {
   const dur = S.frames.reduce((s, f) => s + f.ms, 0);
@@ -1359,23 +1515,111 @@ $('#reset').onclick = () => { autoSettings(false); changed(true); toast('Pengatu
 
 /* ---------- processing ---------- */
 function ensurePlate() { if (!S.plate) S.plate = Core.computePlate(S.frames, S.W, S.H); return S.plate; }
-function ovFor(i) {
-  const g = S.ovG, f = S.ovF.get(i);
-  if (!f) return g; if (!g) return f;
-  const m = g.slice(); for (let p = 0; p < m.length; p++) if (f[p]) m[p] = f[p]; return m;
-}
+const ovFor = i => Core.mergeOv(S.ovG, S.ovF.get(i));
 function proc(i) {
   const r = Core.processFrame(S.frames[i].rgba, S.W, S.H, S.set, { keys: S.keys, cache: S.keyCache, plate: S.set.mode === 'plate' ? ensurePlate() : null, ov: ovFor(i) });
   return new ImageData(r.data, r.w, r.h);
 }
 const outOf = i => S.cache[i] || (S.cache[i] = proc(i));
+// gen rises on every invalidate; due[i] is the gen frame i was last invalidated at. A worker result
+// sent with an older due[i] is stale (settings, keys, plate or brush changed meanwhile) and dropped.
+let gen = 0, envGen = 0, due = [], halt = -1, haltMsg = '';
 function invalidate(i) {
-  if (i === undefined) S.cache = new Array(S.frames.length).fill(null);
-  else S.cache[i] = null;
+  gen++;
+  if (i === undefined) { S.cache = new Array(S.frames.length).fill(null); due = new Array(S.frames.length).fill(gen); envGen++; }
+  else { S.cache[i] = null; due[i] = gen; }
   markTimeline(); pump();
 }
+
+/* ---------- Web Workers: processFrame and the GIF encoder off the main thread ---------- */
+// Runs inside each worker, after the source of core.js. Keys, plate and the all-frames brush come in an
+// 'env' message only when they change; each 'process' message carries one frame.
+function workerMain() {
+  let keys = [], cache = new Map(), plate = null, ovG = null;
+  onmessage = async ({ data: m }) => {
+    try {
+      if (m.t === 'env') {
+        if (m.keys) { keys = m.keys; cache = new Map(); }
+        if (m.plate !== undefined) plate = m.plate;
+        ovG = m.ovG;
+      } else if (m.t === 'process') {
+        const r = Core.processFrame(m.rgba, m.W, m.H, m.set, { keys, cache, plate, ov: Core.mergeOv(ovG, m.ov) });
+        postMessage({ t: 'frame', data: r.data, w: r.w, h: r.h }, [r.data.buffer]);
+      } else if (m.t === 'gif') {
+        const bytes = await Core.encodeGIF(m.frames, m.W, m.H, m.opt, async (k, n) => postMessage({ t: 'tick', k, n }));
+        postMessage({ t: 'verify' });
+        const c = Core.checkGIF(bytes, m.frames, m.opt.thr, m.opt.loop);
+        postMessage({ t: 'gif', bytes, c }, [bytes.buffer]);
+      }
+    } catch (e) { postMessage({ t: 'err', err: String(e && e.message || e) }); }
+  };
+}
+let workerURL = null, pool = [];
+function startPool() {
+  if (!CORE_SRC || typeof Worker !== 'function') return;
+  try {
+    workerURL = URL.createObjectURL(new Blob([`${CORE_SRC}\n(${workerMain})();`], { type: 'text/javascript' }));
+    for (let k = 0; k < POOL_N; k++) pool.push(spawn());
+  } catch (e) { dropPool(e); }
+}
+function spawn() {
+  const w = { w: new Worker(workerURL), job: null, env: -1, keys: null, plate: undefined };
+  w.w.onmessage = e => onFrame(w, e.data);
+  w.w.onerror = e => { e.preventDefault(); dropPool(e); };
+  return w;
+}
+// Cancel: busy workers are stopped mid-frame and replaced; their frames go back in the queue.
+function restartPool() {
+  try { pool = pool.map(w => { if (!w.job) return w; w.w.terminate(); return spawn(); }); feed(); }
+  catch (e) { dropPool(e); }
+}
+// Fallback: workers blocked (CSP, sandbox) or failed to start, so everything goes back to the main-thread path.
+function dropPool(e) {
+  if (!workerURL) return;
+  console.warn('Web Worker tidak tersedia; pemrosesan berjalan di thread utama.', e);
+  pool.forEach(w => w.w.terminate()); pool = [];
+  URL.revokeObjectURL(workerURL); workerURL = null;
+  if (S.frames.length) pump();
+}
+// Hands frames without a result (nearest after the current one first) to idle workers.
+function feed() {
+  try {
+    const n = S.frames.length;
+    for (const w of pool) {
+      if (w.job || halt === gen) continue;
+      let i = -1;
+      for (let k = 0; k < n && i < 0; k++) { const j = (S.cur + k) % n; if (!S.cache[j] && !pool.some(x => x.job && x.job.i === j && x.job.g === due[j])) i = j; }
+      if (i < 0) break;
+      send(w, i);
+    }
+  } catch (e) { console.error(e); alertMsg('Pemrosesan gagal: ' + e.message); halt = gen; haltMsg = e.message; }
+  showReady();
+}
+function send(w, i) {
+  if (w.env !== envGen) {
+    // Plate and keys are resent only when their object changed: the plate is large, new keys reset the key cache.
+    const plate = S.set.mode === 'plate' ? ensurePlate() : null, m = { t: 'env', ovG: S.ovG };
+    if (w.keys !== S.keys) m.keys = w.keys = S.keys;
+    if (w.plate !== plate) m.plate = w.plate = plate;
+    w.w.postMessage(m); w.env = envGen;
+  }
+  const rgba = S.frames[i].rgba.slice();   // a copy is transferred; the original stays for the "before" view
+  w.job = { i, g: due[i] };
+  w.w.postMessage({ t: 'process', rgba, W: S.W, H: S.H, set: S.set, ov: S.ovF.get(i) || null }, [rgba.buffer]);
+}
+function onFrame(w, m) {
+  const j = w.job; w.job = null;
+  if (!j) return;
+  if (due[j.i] === j.g) {
+    if (m.t === 'err') { console.error(m.err); alertMsg('Pemrosesan gagal: ' + m.err); halt = gen; haltMsg = m.err; }
+    else { S.cache[j.i] = new ImageData(m.data, m.w, m.h); tlSeg[j.i]?.classList.add('ready'); if (j.i === S.cur) draw(); }
+  }
+  feed();
+}
+
 let pumping = false;
 async function pump() {
+  if (pool.length) return feed();
   if (pumping) return; pumping = true;
   try {
     let t = performance.now();
@@ -1387,7 +1631,7 @@ async function pump() {
       tlSeg[i]?.classList.add('ready');
       if (performance.now() - t > 28) { showReady(); await sleep(0); t = performance.now(); }
     }
-  } catch (e) { console.error(e); alertMsg('Pemrosesan gagal: ' + e.message); }
+  } catch (e) { console.error(e); alertMsg('Pemrosesan gagal: ' + e.message); halt = gen; haltMsg = e.message; }
   finally { pumping = false; showReady(); }
 }
 function showReady() {
@@ -1409,10 +1653,13 @@ function draw() {
   if (!S.frames.length) return;
   const i = S.cur, f = S.frames[i];
   cxB.putImageData(new ImageData(f.rgba, S.W, S.H), 0, 0);
-  let o; try { o = outOf(i); } catch (e) { console.error(e); alertMsg('Pemrosesan gagal: ' + e.message); return; }
-  if (cvA.width !== o.width || cvA.height !== o.height) { cvA.width = o.width; cvA.height = o.height; }
-  cxA.putImageData(o, 0, 0);
-  tlSeg[i]?.classList.add('ready');
+  // With workers a missing result is not computed here (that would block the page); the last one stays until it arrives.
+  let o; try { o = pool.length ? S.cache[i] : outOf(i); } catch (e) { console.error(e); alertMsg('Pemrosesan gagal: ' + e.message); return; }
+  if (o) {
+    if (cvA.width !== o.width || cvA.height !== o.height) { cvA.width = o.width; cvA.height = o.height; }
+    cxA.putImageData(o, 0, 0);
+    tlSeg[i]?.classList.add('ready');
+  }
   $('#flabel').textContent = `Frame ${i + 1}/${S.frames.length} · ${f.ms} ms`;
   $('#scrub').value = i;
   if (lastOn !== i) { tlSeg[lastOn]?.classList.remove('on'); tlSeg[i]?.classList.add('on'); lastOn = i; }
@@ -1599,9 +1846,9 @@ $('#vBg').addEventListener('input', markSw); markSw();
 
 function progress(frac, txt) { $('#prog').hidden = false; $('#progBar').style.width = Math.round(frac * 100) + '%'; $('#progTxt').textContent = txt; }
 let tok = null;
-$('#cancel').onclick = () => { if (tok) tok.cancel = true; };
+$('#cancel').onclick = () => { if (!tok) return; tok.cancel = true; if (tok.abort) tok.abort(); if (pool.length) restartPool(); };
 const check = t => { if (t.cancel) throw new Error('CANCEL'); };
-function baseName() { const b = (S.name || 'animasi').replace(/\.[a-z0-9]+$/i, '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); return (b || 'animasi') + '-nobg'; }
+function baseName() { const b = (S.name || 'animasi').replace(/\.[a-z0-9]+$/i, '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); return (b || 'animasi') + '-tanpa-latar'; }
 
 $('#go').onclick = async () => {
   if (S.exporting || !S.frames.length) return;
@@ -1610,6 +1857,7 @@ $('#go').onclick = async () => {
   const n = S.frames.length;
   try {
     const outs = [];
+    if (pool.length) await poolFill(t, n);
     for (let i = 0; i < n; i++) { outs.push(outOf(i)); progress(0.3 * (i + 1) / n, `Memproses frame ${i + 1}/${n}`); if (i % 2) await sleep(0); check(t); }
     const w = outs[0].width, h = outs[0].height;
     let res;
@@ -1634,18 +1882,48 @@ function exportErr(e) {
   return 'Ekspor gagal: ' + m;
 }
 
+// Export with workers: waits until the pool has filled S.cache. Ends early when the pool falls back to the main thread.
+async function poolFill(t, n) {
+  while (pool.length) {
+    check(t);
+    if (halt === gen) throw new Error(haltMsg);
+    let k = 0; for (const c of S.cache) if (c) k++;
+    if (k === n) return;
+    progress(0.3 * k / n, `Memproses frame ${k}/${n}`);
+    feed(); await sleep(20);
+  }
+}
+// GIF encode and check in a throwaway worker, so Cancel stops it at once (terminate).
+// Null when no worker can run it; the caller then encodes on the main thread.
+function gifInWorker(frames, w, h, opt, t) {
+  if (!workerURL) return null;
+  let wk; try { wk = new Worker(workerURL); } catch (e) { return null; }
+  return new Promise((res, rej) => {
+    const end = () => { wk.terminate(); t.abort = null; };
+    t.abort = () => { end(); rej(new Error('CANCEL')); };
+    wk.onerror = e => { e.preventDefault(); end(); res(null); };
+    wk.onmessage = ({ data: m }) => {
+      if (m.t === 'tick') progress(0.3 + 0.6 * m.k / m.n, `Mengode GIF ${m.k}/${m.n}`);
+      else if (m.t === 'verify') progress(0.95, 'Memeriksa hasil…');
+      else { end(); if (m.t === 'err') rej(new Error(m.err)); else res(m); }
+    };
+    // Frames are copied, not transferred: they are still the preview cache.
+    wk.postMessage({ t: 'gif', frames, W: w, H: h, opt });
+  });
+}
 async function exportGIF(outs, w, h, t) {
   const thr = +$('#gThr').value, matte = $('#gMatte').checked ? unhex($('#gMatteC').value) : null;
   const frames = outs.map((o, i) => ({ rgba: o.data, delay: S.frames[i].delay }));
-  const bytes = await Core.encodeGIF(frames, w, h, { loop: S.loop, colors: +$('#gColors').value, dither: $('#gDither').checked, thr, matte, palette: $('input[name=gPal]:checked').value },
-    async (k, n) => { progress(0.3 + 0.6 * k / n, `Mengode GIF ${k}/${n}`); check(t); await sleep(0); });
-  progress(0.95, 'Memeriksa hasil…'); await sleep(0);
-  const d = Core.decodeGIF(bytes); let bad = 0;
-  if (d.frames.length === outs.length) d.frames.forEach((f, i) => { const s = outs[i].data; for (let p = 3; p < s.length; p += 4) if ((s[p] >= thr) !== (f.rgba[p] === 255)) bad++; });
-  const okN = d.frames.length === outs.length, okD = okN && d.frames.every((f, i) => f.delay === S.frames[i].delay), okL = d.loop === S.loop;
-  const okAll = okN && okD && okL && bad === 0;
-  return { blob: new Blob([bytes], { type: 'image/gif' }), ext: 'gif', w, h, frames: d.frames.length, ms: d.frames.reduce((s, f) => s + f.ms, 0), loop: loopTxt(d.loop),
-    ok: okAll, check: okAll ? `Diperiksa ulang: ${d.frames.length} frame, durasi tiap frame, loop, dan transparansi sama persis dengan pratinjau.` : `Ada selisih: frame ${d.frames.length}/${outs.length}, durasi ${okD ? 'cocok' : 'berbeda'}, loop ${okL ? 'cocok' : 'berbeda'}, ${bad} piksel transparansi berbeda.` };
+  const opt = { loop: S.loop, colors: +$('#gColors').value, dither: $('#gDither').checked, thr, matte, palette: $('input[name=gPal]:checked').value };
+  let r = await gifInWorker(frames, w, h, opt, t);
+  if (!r) {
+    const bytes = await Core.encodeGIF(frames, w, h, opt, async (k, n) => { progress(0.3 + 0.6 * k / n, `Mengode GIF ${k}/${n}`); check(t); await sleep(0); });
+    progress(0.95, 'Memeriksa hasil…'); await sleep(0);
+    r = { bytes, c: Core.checkGIF(bytes, frames, thr, S.loop) };
+  }
+  const { bytes, c } = r, okAll = c.okN && c.okD && c.okL && c.bad === 0;
+  return { blob: new Blob([bytes], { type: 'image/gif' }), ext: 'gif', w, h, frames: c.n, ms: c.ms, loop: loopTxt(c.loop),
+    ok: okAll, check: okAll ? `Diperiksa ulang: ${c.n} frame, durasi tiap frame, loop, dan transparansi sama persis dengan pratinjau.` : `Ada selisih: frame ${c.n}/${outs.length}, durasi ${c.okD ? 'cocok' : 'berbeda'}, loop ${c.okL ? 'cocok' : 'berbeda'}, ${c.bad} piksel transparansi berbeda.` };
 }
 async function webpSupported() {
   const c = document.createElement('canvas'); c.width = c.height = 2;
@@ -1825,6 +2103,7 @@ async function makeSample() {
   if (!cap.webp) { const r = $('input[name=fmt][value=webp]'); r.disabled = true; r.parentElement.title = 'Browser ini belum bisa membuat WebP'; }
   if (!cap.video) for (const v of ['webm', 'mp4']) { const r = $(`input[name=fmt][value=${v}]`); r.disabled = true; r.parentElement.title = 'Browser ini belum mendukung WebCodecs'; }
   setFmt(load('fmt', 'gif'));
+  startPool();
   requestAnimationFrame(tick);
   try { await makeSample(); } catch (e) { console.error(e); pill('Belum ada file'); }
 })();

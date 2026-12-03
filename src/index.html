@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>nobg.gif</title>
-<meta name="description" content="Hapus latar GIF animasi langsung di browser: tepi halus tanpa halo, durasi dan loop tetap utuh. Ekspor ke GIF, WebP, WebM, atau MP4.">
+<meta name="description" content="Hapus latar GIF animasi atau video langsung di browser: tepi halus tanpa halo, durasi dan loop tetap utuh. Ekspor ke GIF, WebP, WebM, atau MP4.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
@@ -120,7 +120,10 @@ input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-rad
 .opts{margin-top:6px}
 .opts[hidden]{display:none}
 .oprow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
-.oprow>span{font-weight:500;font-size:15px;min-width:9em}
+.oprow>span,.oprow>label{font-weight:500;font-size:15px;min-width:9em}
+input[type=number]{min-height:44px;width:8em;border-radius:12px;border:1px solid var(--line);background:var(--surf);padding:0 12px;font-size:16px}
+dialog.panel{width:min(460px,calc(100vw - 32px));color:var(--ink);padding:20px}
+dialog::backdrop{background:rgb(6 34 46/.55)}
 .swb{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);cursor:pointer}
 .swb[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
 .exrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
@@ -157,11 +160,11 @@ input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-rad
 <header class="wrap top">
   <div>
     <h1>nobg.gif</h1>
-    <p class="lede">Penghapus latar GIF. Setiap frame dibersihkan dengan tepi halus tanpa halo, sementara urutan, durasi, dan loop animasi tetap sama. Ekspor ke GIF, WebP, WebM, atau MP4. Semua diproses di browser Anda, tidak ada file yang diunggah.</p>
+    <p class="lede">Penghapus latar GIF. Setiap frame dibersihkan dengan tepi halus tanpa halo, sementara urutan, durasi, dan loop animasi tetap sama. Bisa juga dari video MP4, WebM, atau MOV. Ekspor ke GIF, WebP, WebM, atau MP4. Semua diproses di browser Anda, tidak ada file yang diunggah.</p>
   </div>
   <div class="upl">
-    <label class="btn pri" for="file">Pilih GIF</label>
-    <input type="file" id="file" class="vh" accept="image/gif,image/webp,image/png,image/apng,.gif,.webp,.png,.apng">
+    <label class="btn pri" for="file">Pilih GIF atau video</label>
+    <input type="file" id="file" class="vh" accept="image/gif,image/webp,image/png,image/apng,video/mp4,video/webm,video/quicktime,.gif,.webp,.png,.apng,.mp4,.m4v,.webm,.mov,.mkv">
     <small>atau seret &amp; lepas, atau tempel (Ctrl+V)</small>
   </div>
 </header>
@@ -311,7 +314,17 @@ input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-rad
     </div>
   </div>
 </section>
-<footer class="wrap foot"><p style="margin:0 0 6px">nobg.gif 1.0 · kode sumber di <a href="https://github.com/HikiNarou/nobg.gif" style="color:inherit">github.com/HikiNarou/nobg.gif</a></p>Tips: periksa tepi pada latar hitam dan putih dengan zoom 2× atau 4×. GIF hanya mengenal transparansi penuh atau tidak sama sekali; untuk tepi semi-transparan yang halus gunakan WebP atau WebM.</footer>
+<footer class="wrap foot"><p style="margin:0 0 6px">nobg.gif 1.1 · kode sumber di <a href="https://github.com/HikiNarou/nobg.gif" style="color:inherit">github.com/HikiNarou/nobg.gif</a></p>Tips: periksa tepi pada latar hitam dan putih dengan zoom 2× atau 4×. GIF hanya mengenal transparansi penuh atau tidak sama sekali; untuk tepi semi-transparan yang halus gunakan WebP atau WebM.</footer>
+<dialog id="vd" class="panel" aria-labelledby="vdTitle">
+  <h2 id="vdTitle">Muat video</h2>
+  <p id="vdInfo"></p>
+  <div class="oprow"><label for="vdStart">Mulai (detik)</label><input type="number" id="vdStart" min="0" step="0.1"></div>
+  <div class="oprow"><label for="vdEnd">Selesai (detik)</label><input type="number" id="vdEnd" min="0" step="0.1"></div>
+  <div class="oprow"><label for="vdFps">Frame per detik</label><select id="vdFps"><option>10</option><option>12</option><option selected>15</option><option>20</option><option>24</option></select></div>
+  <p class="hint" id="vdEst" aria-live="polite"></p>
+  <div class="prog" id="vdProg" hidden><div class="bar"><i id="vdBar"></i></div><span id="vdTxt"></span></div>
+  <div class="exrow"><button class="btn pri" id="vdLoad" type="button">Muat</button><button class="btn" id="vdCancel" type="button">Batal</button></div>
+</dialog>
 <div class="dropveil" id="veil">Lepaskan untuk memuat file</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>/*CORE*/</script>
